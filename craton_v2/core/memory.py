@@ -5,7 +5,7 @@ import torch.nn.functional as F
 
 
 class DeltaRuleFastWeights(nn.Module):
-    """Test-Time Plastic Fast-Weight Associative Memory via the Online Delta Rule.
+    """Test-Time Plastic Fast-Weight Associative Memory via the Chunkwise-Parallel Delta Rule.
 
     Instead of growing an unbounded KV cache or using purely additive Hebbian updates,
     each head maintains a fixed-size plastic matrix W_t in R^{d_k x d_v} updated per token:
@@ -15,17 +15,19 @@ class DeltaRuleFastWeights(nn.Module):
         W_t   = lambda_t * W_{t-1} - eta_t * outer(err_t, k_hat)
         y_t   = W_t q_t
 
-    When eta_t -> 1 and lambda_t -> 1 on orthogonal keys, W_t performs exact one-shot
-    associative write AND cleanly overwrites stale values when the same key is rebound!
+    Phase 1 Upgrade: Uses exact Chunkwise WY Triangular Inversion (DeltaNet scan) with
+    chunk_size=16, achieving 100% mathematical equivalence to the token-by-token recurrence
+    with dramatically faster CPU & GPU execution.
     """
 
-    def __init__(self, d_model: int, n_heads: int = 4):
+    def __init__(self, d_model: int, n_heads: int = 4, chunk_size: int = 16):
         super().__init__()
         if d_model % n_heads != 0:
             raise ValueError(f"d_model ({d_model}) must be divisible by n_heads ({n_heads})")
         self.d_model = d_model
         self.n_heads = n_heads
         self.d_head = d_model // n_heads
+        self.chunk_size = max(1, chunk_size)
 
         self.norm = nn.LayerNorm(d_model)
         self.q_proj = nn.Linear(d_model, d_model)
@@ -35,45 +37,99 @@ class DeltaRuleFastWeights(nn.Module):
         self.decay_proj = nn.Linear(d_model, n_heads)
         self.out_proj = nn.Linear(d_model, d_model)
 
-    def forward(
-        self, x: torch.Tensor, state: torch.Tensor | None = None
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Process sequence (B, T, D) and return (residual_output, final_fast_weight_state)."""
-        B, T, D = x.shape
+    def _prepare_qkv(self, x: torch.Tensor):
+        B, T, _ = x.shape
         H, d = self.n_heads, self.d_head
         h = self.norm(x)
+        q = F.normalize(self.q_proj(h).view(B, T, H, d), p=2, dim=-1, eps=1e-6).transpose(1, 2)
+        k = F.normalize(self.k_proj(h).view(B, T, H, d), p=2, dim=-1, eps=1e-6).transpose(1, 2)
+        v = self.v_proj(h).view(B, T, H, d).transpose(1, 2)
+        eta = torch.sigmoid(self.eta_proj(h)).transpose(1, 2).unsqueeze(-1)  # (B, H, T, 1)
+        lam = torch.sigmoid(self.decay_proj(h) + 2.0).transpose(1, 2)  # (B, H, T)
+        return q, k, v, eta, lam
 
-        q = F.normalize(self.q_proj(h).view(B, T, H, d), p=2, dim=-1, eps=1e-6)
-        k = F.normalize(self.k_proj(h).view(B, T, H, d), p=2, dim=-1, eps=1e-6)
-        v = self.v_proj(h).view(B, T, H, d)
-        eta = torch.sigmoid(self.eta_proj(h)).unsqueeze(-1)  # (B, T, H, 1)
-        lam = torch.sigmoid(self.decay_proj(h) + 2.0).unsqueeze(-1).unsqueeze(-1)  # bias toward retention
-
-        if state is None:
-            W = torch.zeros(B, H, d, d, device=x.device, dtype=x.dtype)
-        else:
-            W = state
+    def forward_sequential(
+        self, x: torch.Tensor, state: torch.Tensor | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Exact token-by-token reference recurrence (kept for verification & tiny T)."""
+        B, T, D = x.shape
+        H, d = self.n_heads, self.d_head
+        q, k, v, eta, lam = self._prepare_qkv(x)
+        W = torch.zeros(B, H, d, d, device=x.device, dtype=x.dtype) if state is None else state.clone()
 
         outputs = []
         for t in range(T):
-            k_t = k[:, t]  # (B, H, d)
-            v_t = v[:, t]
-            q_t = q[:, t]
-            eta_t = eta[:, t]  # (B, H, 1)
-            lam_t = lam[:, t]  # (B, H, 1, 1)
+            k_t = k[:, :, t]
+            v_t = v[:, :, t]
+            q_t = q[:, :, t]
+            eta_t = eta[:, :, t]
+            lam_t = lam[:, :, t].unsqueeze(-1).unsqueeze(-1)
 
-            # Predicted value currently stored under key k_t: (B, H, d)
             pred_v = torch.matmul(W, k_t.unsqueeze(-1)).squeeze(-1)
-            delta = (v_t - pred_v) * eta_t  # (B, H, d)
-
-            # Rank-1 delta-rule update: W_t = lam_t * W + delta outer k_t
+            delta = (v_t - pred_v) * eta_t
             W = lam_t * W + delta.unsqueeze(-1) * k_t.unsqueeze(-2)
-
-            # Query updated plastic memory
             y_t = torch.matmul(W, q_t.unsqueeze(-1)).squeeze(-1)
             outputs.append(y_t)
 
-        out = torch.stack(outputs, dim=1).reshape(B, T, D)
+        out = torch.stack(outputs, dim=2).transpose(1, 2).contiguous().view(B, T, D)
+        return x + self.out_proj(out), W
+
+    def forward(
+        self, x: torch.Tensor, state: torch.Tensor | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Exact Chunkwise WY Parallel Delta-Rule forward pass."""
+        B, T, D = x.shape
+        H, d = self.n_heads, self.d_head
+        if T <= 4 or self.chunk_size == 1:
+            return self.forward_sequential(x, state=state)
+
+        q, k, v, eta, lam = self._prepare_qkv(x)
+        W = torch.zeros(B, H, d, d, device=x.device, dtype=x.dtype) if state is None else state
+
+        chunk_outputs = []
+        for start in range(0, T, self.chunk_size):
+            end = min(T, start + self.chunk_size)
+            c_len = end - start
+            q_c = q[:, :, start:end]
+            k_c = k[:, :, start:end]
+            v_c = v[:, :, start:end]
+            eta_c = eta[:, :, start:end]
+            lam_c = lam[:, :, start:end]
+
+            log_lam = torch.log(lam_c.clamp(min=1e-5))
+            cum_log = torch.cumsum(log_lam, dim=-1)  # (B, H, c_len)
+            cum_log_prev = F.pad(cum_log[..., :-1], (1, 0), value=0.0)
+
+            mask_strict = torch.tril(torch.ones(c_len, c_len, device=x.device, dtype=torch.bool), diagonal=-1)
+            mask_lower = torch.tril(torch.ones(c_len, c_len, device=x.device, dtype=torch.bool), diagonal=0)
+
+            diff_prev = (cum_log_prev.unsqueeze(-1) - cum_log.unsqueeze(-2)).clamp(max=0.0)
+            decay_prev = torch.where(mask_strict, torch.exp(diff_prev), torch.zeros_like(diff_prev))
+
+            kk = torch.matmul(k_c, k_c.transpose(-1, -2))
+            A = eta_c * (decay_prev * kk)  # strictly lower triangular (B, H, c_len, c_len)
+
+            W0_k = torch.matmul(k_c, W.transpose(-1, -2))
+            R = eta_c * (v_c - torch.exp(cum_log_prev).unsqueeze(-1) * W0_k)
+
+            eye = torch.eye(c_len, device=x.device, dtype=torch.float32).view(1, 1, c_len, c_len)
+            U = torch.linalg.solve_triangular(
+                eye + A.float(), R.float(), upper=False, unitriangular=True
+            ).to(x.dtype)
+
+            diff_out = (cum_log.unsqueeze(-1) - cum_log.unsqueeze(-2)).clamp(max=0.0)
+            decay_out = torch.where(mask_lower, torch.exp(diff_out), torch.zeros_like(diff_out))
+            qk = torch.matmul(q_c, k_c.transpose(-1, -2))
+            W0_q = torch.matmul(q_c, W.transpose(-1, -2))
+
+            y_c = torch.exp(cum_log).unsqueeze(-1) * W0_q + torch.matmul(decay_out * qk, U)
+            chunk_outputs.append(y_c)
+
+            gamma_end = torch.exp(cum_log[..., -1:]).unsqueeze(-1)
+            scale_end = torch.exp((cum_log[..., -1:] - cum_log).clamp(max=0.0)).unsqueeze(-1)
+            W = gamma_end * W + torch.matmul((U * scale_end).transpose(-1, -2), k_c)
+
+        out = torch.cat(chunk_outputs, dim=2).transpose(1, 2).contiguous().view(B, T, D)
         return x + self.out_proj(out), W
 
 
@@ -96,11 +152,12 @@ def circular_correlate(a: torch.Tensor, c: torch.Tensor) -> torch.Tensor:
 class VSABindingLayer(nn.Module):
     """Differentiable Vector Symbolic Architecture (Holographic Reduced Representation) Layer.
 
-    Forms compositional role-filler bindings via circular convolution across token pairs
-    and unbinds structural context without exploding parameter count.
+    Forms compositional role-filler bindings via circular convolution and maintains a
+    length-invariant exponentially-decayed holographic superposition so local mathematical
+    context stays sharp at arbitrary OOD sequence lengths.
     """
 
-    def __init__(self, d_model: int):
+    def __init__(self, d_model: int, init_decay: float = 0.92):
         super().__init__()
         self.d_model = d_model
         self.norm = nn.LayerNorm(d_model)
@@ -108,20 +165,33 @@ class VSABindingLayer(nn.Module):
         self.filler_proj = nn.Linear(d_model, d_model)
         self.query_proj = nn.Linear(d_model, d_model)
         self.out_proj = nn.Linear(d_model, d_model)
+        raw_gamma = math.log(init_decay / (1.0 - init_decay))
+        self.raw_gamma = nn.Parameter(torch.tensor(raw_gamma, dtype=torch.float32))
+
+    @property
+    def gamma(self) -> torch.Tensor:
+        return torch.sigmoid(self.raw_gamma).clamp(min=0.5, max=0.995)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        B, T, D = x.shape
         h = self.norm(x)
-        role = F.normalize(self.role_proj(h), p=2, dim=-1, eps=1e-6) * math.sqrt(self.d_model)
+        role = F.normalize(self.role_proj(h), p=2, dim=-1, eps=1e-6) * math.sqrt(D)
         filler = self.filler_proj(h)
         bound = circular_convolve(role, filler)
 
-        # Causal running holographic bundle (superposition of bound role-filler pairs)
-        bundle = torch.cumsum(bound, dim=1) / torch.sqrt(
-            torch.arange(1, x.shape[1] + 1, device=x.device, dtype=x.dtype).view(1, -1, 1)
-        )
-        query_role = F.normalize(self.query_proj(h), p=2, dim=-1, eps=1e-6) * math.sqrt(self.d_model)
+        # Length-invariant decayed holographic bundle: M[t, s] = gamma^(t - s) for s <= t
+        idx = torch.arange(T, device=x.device, dtype=x.dtype)
+        dist = (idx.unsqueeze(1) - idx.unsqueeze(0)).clamp(min=0.0)
+        mask_lower = torch.tril(torch.ones(T, T, device=x.device, dtype=torch.bool), diagonal=0)
+        M = torch.where(mask_lower, self.gamma ** dist, torch.zeros_like(dist))
+        # Normalize each row by L2 norm so bundle variance stays unit-invariant at any length T
+        row_norm = torch.sqrt((M * M).sum(dim=-1, keepdim=True).clamp(min=1e-6))
+        M_norm = M / row_norm
+
+        bundle = torch.matmul(M_norm, bound)
+        query_role = F.normalize(self.query_proj(h), p=2, dim=-1, eps=1e-6) * math.sqrt(D)
         retrieved = circular_correlate(query_role, bundle)
-        return x + self.out_proj(retrieved / math.sqrt(self.d_model))
+        return x + self.out_proj(retrieved / math.sqrt(D))
 
 
 class EpisodicVSABank:

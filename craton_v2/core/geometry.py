@@ -8,7 +8,6 @@ def _safe_sinh_over_x(u: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
     """Numerically stable sinh(u) / u near u = 0."""
     u_clamped = torch.clamp(u, max=15.0)
     small = u_clamped.abs() < eps
-    # Taylor: sinh(u)/u ≈ 1 + u^2 / 6
     taylor = 1.0 + (u_clamped * u_clamped) / 6.0
     exact = torch.sinh(torch.where(small, torch.ones_like(u_clamped), u_clamped)) / torch.where(
         small, torch.ones_like(u_clamped), u_clamped
@@ -20,6 +19,54 @@ def _safe_arccosh(x: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
     """Numerically stable arccosh(x) for x >= 1."""
     x = torch.clamp(x, min=1.0 + eps)
     return torch.log(x + torch.sqrt(torch.clamp(x * x - 1.0, min=eps)))
+
+
+def _rope_cos_sin(T: int, rot_dim: int, device: torch.device, dtype: torch.dtype, base: float = 10000.0):
+    pos = torch.arange(T, device=device, dtype=dtype)
+    inv_freq = 1.0 / (base ** (torch.arange(0, rot_dim, 2, device=device, dtype=dtype) / rot_dim))
+    freqs = torch.outer(pos, inv_freq)
+    return torch.cos(freqs), torch.sin(freqs)
+
+
+def apply_rope(
+    x: torch.Tensor,
+    base: float = 10000.0,
+    cos_sin: tuple[torch.Tensor, torch.Tensor] | None = None,
+) -> torch.Tensor:
+    """Apply Rotary Position Embeddings (SO(2) pair rotations) along sequence axis -2.
+
+    Supports arbitrary tensor shape (..., T, D). If D is odd, rotates the first
+    2 * (D // 2) coordinates and leaves the last coordinate invariant.
+    Because block-2D rotations preserve Euclidean norm ||x||_2, applying RoPE to
+    Lorentz spatial coordinates (preserving -x_0^2 + ||x_spatial||^2) or Spherical
+    coordinates (preserving ||x||_2 = 1/sqrt(c)) is an EXACT manifold isometry!
+    """
+    T = x.shape[-2]
+    D = x.shape[-1]
+    rot_dim = (D // 2) * 2
+    if rot_dim == 0:
+        return x
+
+    if cos_sin is None:
+        cos, sin = _rope_cos_sin(T, rot_dim, x.device, x.dtype, base=base)
+    else:
+        cos, sin = cos_sin
+
+    view_shape = [1] * (x.ndim - 2) + [T, rot_dim // 2]
+    cos = cos.view(*view_shape)
+    sin = sin.view(*view_shape)
+
+    x_rot = x[..., :rot_dim]
+    x_even = x_rot[..., 0::2]
+    x_odd = x_rot[..., 1::2]
+
+    out_even = x_even * cos - x_odd * sin
+    out_odd = x_even * sin + x_odd * cos
+    rotated = torch.stack([out_even, out_odd], dim=-1).flatten(-2)
+
+    if rot_dim == D:
+        return rotated
+    return torch.cat([rotated, x[..., rot_dim:]], dim=-1)
 
 
 class LorentzManifold(nn.Module):
@@ -52,7 +99,6 @@ class LorentzManifold(nn.Module):
     def project(self, x_spatial: torch.Tensor) -> torch.Tensor:
         """Map spatial coordinates R^n onto the upper hyperboloid sheet H^n_c."""
         c = self.c
-        # Clamp spatial norm to prevent float overflow in x_0
         norm_sq = (x_spatial * x_spatial).sum(dim=-1, keepdim=True).clamp(max=1e4)
         x_0 = torch.sqrt(1.0 / c + norm_sq)
         return torch.cat([x_0, x_spatial], dim=-1)
@@ -61,10 +107,10 @@ class LorentzManifold(nn.Module):
         """Exponential map at origin o = (1/sqrt(c), 0, ..., 0) from tangent vector (0, v_spatial)."""
         c = self.c
         sqrt_c = torch.sqrt(c)
-        v_norm = torch.norm(v_spatial, dim=-1, keepdim=True).clamp(max=12.0 / sqrt_c)
-        # Scale down direction smoothly if clamped
-        raw_norm = torch.norm(v_spatial, dim=-1, keepdim=True).clamp(min=1e-8)
-        v_scaled = v_spatial * (v_norm / raw_norm)
+        raw_norm = torch.norm(v_spatial, dim=-1, keepdim=True)
+        max_n = 12.0 / sqrt_c
+        v_norm = raw_norm.clamp(max=max_n)
+        v_scaled = v_spatial * (v_norm / raw_norm.clamp(min=1e-8))
 
         u = sqrt_c * v_norm
         x_0 = torch.cosh(u) / sqrt_c
@@ -79,7 +125,6 @@ class LorentzManifold(nn.Module):
         x_spatial = x[..., 1:]
         alpha = _safe_arccosh(sqrt_c * x_0)
         denom = torch.sinh(alpha).clamp(min=1e-7)
-        # Since x_spatial = (sinh(alpha) / alpha) * v_spatial, inverse is alpha / sinh(alpha) -> 1 as alpha -> 0
         scale = torch.where(alpha < 1e-5, torch.ones_like(alpha), alpha / denom)
         return scale * x_spatial
 
@@ -94,18 +139,25 @@ class LorentzManifold(nn.Module):
         c = self.c
         x_0, x_s = x[..., :1], x[..., 1:]
         y_0, y_s = y[..., :1], y[..., 1:]
-        # <x, y>_L = -x_0 y_0^T + x_s y_s^T
         dot = -torch.matmul(x_0, y_0.transpose(-1, -2)) + torch.matmul(x_s, y_s.transpose(-1, -2))
         return _safe_arccosh(-c * dot) / torch.sqrt(c)
 
-    def lorentz_centroid(self, weights: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
-        """Weighted Lorentzian midpoint on H^n_c (Law et al., 2019).
+    def pairwise_squared_distance(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+        """Smooth C^inf Squared Lorentzian Distance: (2/c) * (-c <x, y>_L - 1).
 
-        weights: (..., M, N) normalized nonnegative weights summing to 1 along N.
-        x: (..., N, D+1) points on H^n_c.
+        Avoids the 1/sqrt(x-1) gradient singularity of arccosh near identical points
+        while preserving exact hyperbolic distance ordering and zero self-distance.
         """
         c = self.c
-        ave = torch.matmul(weights, x)  # (..., M, D+1)
+        x_0, x_s = x[..., :1], x[..., 1:]
+        y_0, y_s = y[..., :1], y[..., 1:]
+        dot = -torch.matmul(x_0, y_0.transpose(-1, -2)) + torch.matmul(x_s, y_s.transpose(-1, -2))
+        return (2.0 / c) * torch.clamp(-c * dot - 1.0, min=0.0)
+
+    def lorentz_centroid(self, weights: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
+        """Weighted Lorentzian midpoint on H^n_c (Law et al., 2019)."""
+        c = self.c
+        ave = torch.matmul(weights, x)
         denom_sq = (-self.minkowski_dot(ave, ave, keepdim=True)).clamp(min=1e-6)
         return ave / torch.sqrt(c * denom_sq)
 
@@ -134,85 +186,159 @@ class SphericalManifold(nn.Module):
         cos_theta = (c * torch.matmul(x, y.transpose(-1, -2))).clamp(min=-1.0 + 1e-6, max=1.0 - 1e-6)
         return torch.acos(cos_theta) / torch.sqrt(c)
 
+    def pairwise_squared_distance(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+        """Smooth C^inf Squared Spherical Chordal Distance: (2/c) * (1 - c <x, y>)."""
+        c = self.c
+        cos_theta = c * torch.matmul(x, y.transpose(-1, -2))
+        return (2.0 / c) * torch.clamp(1.0 - cos_theta, min=0.0)
+
 
 class MixedCurvatureSpace(nn.Module):
-    """Product manifold M = H^{d_h} x S^{d_s} x R^{d_e} with multi-geometry attention bias.
+    """Multi-Head Product Manifold Attention on M = H^{d_h} x S^{d_s} x R^{d_e}.
 
-    - Hyperbolic Lorentz branch H^{d_h}: exponential volume for nested AST/expression trees.
-    - Spherical branch S^{d_s}: cyclic/modular/rotational arithmetic structure.
-    - Euclidean branch R^{d_e}: linear magnitudes and continuous counters.
+    Features:
+      - Separate Q/K/V projections for asymmetric relational math binding
+      - Isometric Manifold RoPE on all three factor spaces (SO(2) rotations preserve H, S, R)
+      - Smooth Squared Lorentzian & Spherical distances (zero arccosh/acos gradient singularities)
+      - Learnable per-head ALiBi causal distance decay for length-invariant extrapolation
+      - Native Riemannian aggregation (Lorentz centroid, spherical projection, Euclidean mean)
     """
 
-    def __init__(self, d_model: int, hyp_frac: float = 0.5, sph_frac: float = 0.25):
+    def __init__(
+        self,
+        d_model: int,
+        n_heads: int = 1,
+        hyp_frac: float = 0.5,
+        sph_frac: float = 0.25,
+        use_rope: bool = True,
+        use_alibi: bool = True,
+    ):
         super().__init__()
+        if d_model % n_heads != 0:
+            raise ValueError(f"d_model ({d_model}) must be divisible by n_heads ({n_heads})")
         self.d_model = d_model
-        self.d_h = max(4, int(d_model * hyp_frac))
-        self.d_s = max(4, int(d_model * sph_frac))
-        self.d_e = max(4, d_model - self.d_h - self.d_s)
-        total_in = self.d_h + self.d_s + self.d_e
+        self.n_heads = n_heads
+        self.d_head = d_model // n_heads
+        self.use_rope = use_rope
+        self.use_alibi = use_alibi
 
-        self.to_branches = nn.Linear(d_model, total_in)
+        # Ensure even dims where helpful and >= 2 per branch
+        self.d_h = max(2, (int(self.d_head * hyp_frac) // 2) * 2)
+        self.d_s = max(2, (int(self.d_head * sph_frac) // 2) * 2)
+        if self.d_h + self.d_s >= self.d_head:
+            self.d_h = max(2, ((self.d_head // 2) // 2) * 2)
+            self.d_s = max(2, ((self.d_head - self.d_h) // 2 // 2) * 2)
+        self.d_e = max(2, self.d_head - self.d_h - self.d_s)
+        self.branch_total = self.d_h + self.d_s + self.d_e
+
+        self.norm = nn.LayerNorm(d_model)
+        self.to_q_branches = nn.Linear(d_model, n_heads * self.branch_total)
+        self.to_k_branches = nn.Linear(d_model, n_heads * self.branch_total)
+        self.to_v_branches = nn.Linear(d_model, n_heads * self.branch_total)
+
         self.lorentz = LorentzManifold(init_curvature=1.0)
         self.sphere = SphericalManifold(init_curvature=1.0)
 
-        # Geometric fusion weights (hyperbolic distance, spherical distance, euclidean dot)
-        self.alpha_h = nn.Parameter(torch.tensor(0.5))
-        self.alpha_s = nn.Parameter(torch.tensor(0.25))
-        self.alpha_e = nn.Parameter(torch.tensor(1.0 / math.sqrt(self.d_e)))
+        # Per-head geometric fusion weights
+        self.alpha_h = nn.Parameter(torch.full((1, n_heads, 1, 1), 0.35))
+        self.alpha_s = nn.Parameter(torch.full((1, n_heads, 1, 1), 0.25))
+        self.alpha_e = nn.Parameter(torch.full((1, n_heads, 1, 1), 1.0 / math.sqrt(self.d_e)))
+        self.raw_alibi_slopes = nn.Parameter(torch.linspace(-2.5, -0.5, n_heads).view(1, n_heads, 1, 1))
 
-        # Map manifold representation back into tangent/model space
-        # Lorentz adds 1 time coordinate -> d_h + 1
-        self.out_proj = nn.Linear(self.d_h + self.d_s + self.d_e, d_model)
+        self.out_proj = nn.Linear(n_heads * self.branch_total, d_model)
 
-    def embed_manifold(self, x: torch.Tensor):
-        """Split x into (H_point, S_point, E_point)."""
-        z = self.to_branches(x)
+    def _rope_tables(self, T: int, device: torch.device, dtype: torch.dtype):
+        return (
+            _rope_cos_sin(T, (self.d_h // 2) * 2, device, dtype) if self.d_h >= 2 else None,
+            _rope_cos_sin(T, (self.d_s // 2) * 2, device, dtype) if self.d_s >= 2 else None,
+            _rope_cos_sin(T, (self.d_e // 2) * 2, device, dtype) if self.d_e >= 2 else None,
+        )
+
+    def _split_and_map(self, raw: torch.Tensor, apply_pos_rope: bool = True, rope_tables=None):
+        """Map tensor (B, T, H * branch_total) -> (qh, qs, qe) each (B, H, T, ...)."""
+        B, T, _ = raw.shape
+        z = raw.view(B, T, self.n_heads, self.branch_total).transpose(1, 2)
         zh, zs, ze = torch.split(z, [self.d_h, self.d_s, self.d_e], dim=-1)
+        if apply_pos_rope and self.use_rope:
+            if rope_tables is None:
+                rope_tables = self._rope_tables(T, raw.device, raw.dtype)
+            ch, cs, ce = rope_tables
+            if ch is not None:
+                zh = apply_rope(zh, cos_sin=ch)
+            if cs is not None:
+                zs = apply_rope(zs, cos_sin=cs)
+            if ce is not None:
+                ze = apply_rope(ze, cos_sin=ce)
         h_pt = self.lorentz.exp_map0(zh)
         s_pt = self.sphere.project(zs)
         return h_pt, s_pt, ze
 
+    def embed_manifold(self, x: torch.Tensor):
+        """Public helper mapping x into (H_point, S_point, E_point)."""
+        return self._split_and_map(self.to_q_branches(self.norm(x)), apply_pos_rope=False)
+
     def geometric_attention_logits(self, q_in: torch.Tensor, k_in: torch.Tensor) -> torch.Tensor:
         """Compute pairwise attention logits combining -d_L^2, -d_S^2, and <q_E, k_E>."""
-        qh, qs, qe = self.embed_manifold(q_in)
-        kh, ks, ke = self.embed_manifold(k_in)
+        rt = self._rope_tables(q_in.shape[1], q_in.device, q_in.dtype) if self.use_rope else None
+        qh, qs, qe = self._split_and_map(self.to_q_branches(self.norm(q_in)), apply_pos_rope=self.use_rope, rope_tables=rt)
+        kh, ks, ke = self._split_and_map(self.to_k_branches(self.norm(k_in)), apply_pos_rope=self.use_rope, rope_tables=rt)
 
-        d_h = self.lorentz.pairwise_distance(qh, kh)
-        d_s = self.sphere.pairwise_distance(qs, ks)
+        d_h_sq = self.lorentz.pairwise_squared_distance(qh, kh)
+        d_s_sq = self.sphere.pairwise_squared_distance(qs, ks)
         dot_e = torch.matmul(qe, ke.transpose(-1, -2))
 
-        score = (
-            -F.softplus(self.alpha_h) * (d_h * d_h)
-            - F.softplus(self.alpha_s) * (d_s * d_s)
+        logits = (
+            -F.softplus(self.alpha_h) * torch.log1p(d_h_sq)
+            - F.softplus(self.alpha_s) * d_s_sq
             + self.alpha_e * dot_e
         )
-        return score
+        return logits
 
     def forward(self, x: torch.Tensor, causal: bool = True) -> torch.Tensor:
-        """Full mixed-curvature geometric mixing layer with residual connection."""
+        """Full multi-head mixed-curvature geometric mixing layer with residual connection."""
         B, T, _ = x.shape
-        qh, qs, qe = self.embed_manifold(x)
+        h = self.norm(x)
+        rt = self._rope_tables(T, x.device, x.dtype) if self.use_rope else None
 
-        d_h = self.lorentz.pairwise_distance(qh, qh)
-        d_s = self.sphere.pairwise_distance(qs, qs)
-        dot_e = torch.matmul(qe, qe.transpose(-1, -2))
+        qh, qs, qe = self._split_and_map(self.to_q_branches(h), apply_pos_rope=self.use_rope, rope_tables=rt)
+        kh, ks, ke = self._split_and_map(self.to_k_branches(h), apply_pos_rope=self.use_rope, rope_tables=rt)
+
+        v_raw = self.to_v_branches(h).view(B, T, self.n_heads, self.branch_total).transpose(1, 2)
+        zh_v, zs_v, ve = torch.split(v_raw, [self.d_h, self.d_s, self.d_e], dim=-1)
+        vh = self.lorentz.exp_map0(zh_v)
+        vs = self.sphere.project(zs_v)
+
+        d_h_sq = self.lorentz.pairwise_squared_distance(qh, kh)
+        d_s_sq = self.sphere.pairwise_squared_distance(qs, ks)
+        dot_e = torch.matmul(qe, ke.transpose(-1, -2))
 
         logits = (
-            -F.softplus(self.alpha_h) * (d_h * d_h)
-            - F.softplus(self.alpha_s) * (d_s * d_s)
+            -F.softplus(self.alpha_h) * torch.log1p(d_h_sq)
+            - F.softplus(self.alpha_s) * d_s_sq
             + self.alpha_e * dot_e
         )
+
+        if self.use_alibi:
+            idx = torch.arange(T, device=x.device, dtype=x.dtype)
+            rel_dist = (idx.unsqueeze(0) - idx.unsqueeze(1)).abs().view(1, 1, T, T)
+            slopes = F.softplus(self.raw_alibi_slopes) * 0.1
+            logits = logits - slopes * rel_dist
+
         if causal:
             mask = torch.triu(torch.ones(T, T, device=x.device, dtype=torch.bool), diagonal=1)
             logits = logits.masked_fill(mask, float("-inf"))
 
         weights = F.softmax(logits, dim=-1)
 
-        # Aggregate in each geometry natively: Lorentz centroid, spherical normalized mean, Euclidean mean
-        agg_h_pt = self.lorentz.lorentz_centroid(weights, qh)
-        agg_h_tan = self.lorentz.log_map0(agg_h_pt)
-        agg_s = self.sphere.project(torch.matmul(weights, qs))
-        agg_e = torch.matmul(weights, qe)
+        # Blend native Riemannian centroid with linear tangent-space superposition (preserves additive math!)
+        agg_h_pt = self.lorentz.lorentz_centroid(weights, vh)
+        agg_h_lorentz = self.lorentz.log_map0(agg_h_pt)
+        agg_h_tan = torch.matmul(weights, zh_v)
+        agg_h = 0.5 * agg_h_lorentz + 0.5 * agg_h_tan
 
-        fused = torch.cat([agg_h_tan, agg_s, agg_e], dim=-1)
+        agg_s = 0.5 * self.sphere.project(torch.matmul(weights, vs)) + 0.5 * torch.matmul(weights, zs_v)
+        agg_e = torch.matmul(weights, ve)
+
+        fused = torch.cat([agg_h, agg_s, agg_e], dim=-1)  # (B, H, T, branch_total)
+        fused = fused.transpose(1, 2).contiguous().view(B, T, self.n_heads * self.branch_total)
         return x + self.out_proj(fused)

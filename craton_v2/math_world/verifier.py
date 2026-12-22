@@ -80,7 +80,7 @@ class SandboxedMathVerifier:
     )
 
     def _validate_ast_safety(self, expr_str: str) -> tuple[bool, str]:
-        if not expr_str or len(expr_str) > 512:
+        if not expr_str or len(expr_str) > 256:
             return False, "Empty or oversized mathematical expression"
         if "__" in expr_str:
             return False, "Blocked double-underscore identifier"
@@ -90,6 +90,13 @@ class SandboxedMathVerifier:
             tree = ast.parse(py_friendly, mode="eval")
         except SyntaxError as e:
             return False, f"Syntax error: {e.msg}"
+
+        def _depth(n: ast.AST) -> int:
+            children = list(ast.iter_child_nodes(n))
+            return 1 + max((_depth(c) for c in children), default=0)
+
+        if _depth(tree) > 16:
+            return False, "Expression AST depth exceeds safety limit"
 
         for node in ast.walk(tree):
             if not isinstance(node, ALLOWED_AST_NODES):
@@ -103,6 +110,26 @@ class SandboxedMathVerifier:
             if isinstance(node, ast.Constant):
                 if not isinstance(node.value, (int, float)):
                     return False, "Only numeric constants are permitted"
+                if abs(node.value) > 1_000_000:
+                    return False, "Numeric literal exceeds magnitude limit"
+            if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Pow, ast.BitXor)):
+                # Prevent DoS like 9**9**9 or (x+1)**999999
+                for sub in ast.walk(node.right):
+                    if isinstance(sub, (ast.Pow, ast.BitXor)):
+                        return False, "Nested exponents are blocked"
+                if isinstance(node.right, ast.Constant) and isinstance(node.right.value, (int, float)):
+                    if abs(node.right.value) > 12:
+                        return False, "Exponent magnitude exceeds safety limit"
+                elif not isinstance(node.right, ast.Constant):
+                    # Allow simple negative constant like x^-2, block symbolic/compound exponents
+                    if not (
+                        isinstance(node.right, ast.UnaryOp)
+                        and isinstance(node.right.op, ast.USub)
+                        and isinstance(node.right.operand, ast.Constant)
+                        and isinstance(node.right.operand.value, (int, float))
+                        and abs(node.right.operand.value) <= 12
+                    ):
+                        return False, "Unsupported compound exponent"
         return True, "AST safe"
 
     def parse_safe_expr(self, expr_str: str) -> tuple[sp.Expr | None, str]:

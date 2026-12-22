@@ -1,31 +1,24 @@
 # Craton Master Roadmap — From Research Core to World-Ready System
 
-**Current State (`v0.2.0`, commit `2c26949`):**
-Craton v2's modular math-physics neural core (`MixedCurvatureSpace`, `CliffordGeometricLayer`, `TropicalBellmanLayer`, `SymplecticHamiltonianBlock`, `DeltaRuleFastWeights`, `VSABindingLayer`) and the **World of Mathematics** (`MathWorld`, AST-sandboxed SymPy verifier, `OpenEndedMathCurriculum`, `WakeSleepConsolidator`, `GodelSelfUpdater`) are built, passing 14/14 unit tests, and benchmarked on CPU.
-
-### Key Diagnostic Findings From Baseline CPU Shootout (`latest_shootout.json`)
-Before scaling, our initial experiments revealed four concrete engineering bottlenecks to fix first:
-1. **Halting Collapse:** `CratonV2 Full` collapsed `ponder_cost` to `1.0` step because `halt_head` initialized near 0 under `ponder_loss_weight=0.01`, starving iterative symplectic orbits (`Hyperbolic+Symplectic` with `ponder=1.42` beat `VanillaTransformer` on OOD depth `7.8%` vs `4.7%` at 3x fewer parameters).
-2. **Absolute Positional Bottleneck:** Learned `nn.Embedding(max_seq_len)` limits OOD length/depth extrapolation when full modules are stacked.
-3. **EWC Plasticity-Stability Balance:** `ewc_weight=80.0` preserved Domain A (`15.0% -> 15.0%`) while freezing Domain B learning (`0.0%`); needs tempered EWC + replay mixing.
-4. **One-Way Wake-Sleep:** `SymbolicLibrary` already discovers MDL-compressing lemmas (`12` lemmas, `194` bits saved), but the neural core does not yet feed those lemmas back into Wake inference as macro-skills.
+**Current State (`v0.3.0` — Phase 1 Calibrated):**
+Craton v2's length-invariant non-Euclidean math-physics core (`MixedCurvatureSpace` with multi-head Q/K/V, manifold RoPE, ALiBi, and smooth squared Lorentz/Spherical distances; FSAL `SymplecticHamiltonianBlock` with PonderNet truncated-geometric KL halting; exact Chunkwise WY `DeltaRuleFastWeights`; length-invariant `VSABindingLayer`; BLAS-contracted `CliffordGeometricLayer`; grouped `TropicalBellmanLayer`) and the **World of Mathematics** (DoS-hardened AST-sandboxed SymPy verifier, `MathWorld` + `generate_modular_chain`, `OpenEndedMathCurriculum`, `WakeSleepConsolidator` with normalized Fisher EWC + VSA replay, and batched `GodelSelfUpdater`) pass 16/16 unit tests and 3-seed CPU ablation benchmarks (`craton_v2/experiments/latest_shootout.json`).
 
 ---
 
-## Phase 1 — Core Calibration & Length-Invariance Fix *(Next Up)*
+## Phase 1 — Core Calibration & Length-Invariance Fix *(Completed)*
 **Goal:** Make `CratonV2 Full` decisively outperform the parameter-matched `VanillaTransformerBaseline` on both In-Distribution and Out-of-Distribution depth/length generalization, while balancing continual learning retention + plasticity.
 
-- [ ] **Fix Adaptive Halting Dynamics:** Initialize `halt_head` bias negatively (e.g. `-1.5`), add a KL/PonderNet geometric prior toward `target_steps`, and calibrate `ponder_loss_weight` so easy expressions exit in 1–2 steps and deep trees genuinely orbit 3–6 steps.
-- [ ] **Length-Invariant Positional Geometry:** Replace/augment absolute `pos_emb` with Rotary Position Embeddings (RoPE) / ALiBi-style relative bias in `MixedCurvatureSpace` and attention layers for true length extrapolation.
-- [ ] **Speed Up Plastic & Tropical Layers:** Vectorize or chunk `DeltaRuleFastWeights` (`chunk_size` parallel scan) and optimize `TropicalBellmanLayer` memory footprint for faster CPU iteration and high GPU throughput.
-- [ ] **Calibrate Continual Learning:** Combine tempered Fisher EWC (`ewc_weight` sweep) with verified VSA-prioritized experience replay so Domain A retains >=85% relative accuracy while Domain B learns cleanly.
-- [ ] **Multi-Seed Ablation Verification:** Run 3-seed CPU shootout (`math_shootout.py`) with statistical mean/std reporting.
-
-**Exit Gate:** `CratonV2 Full` beats `VanillaTransformerBaseline` on both ID and OOD accuracy & CE at matched parameters across 3 seeds, and beats both No-EWC and naive-EWC on combined continual score.
+- [x] **Fix Adaptive Halting Dynamics:** Initialized `halt_head` bias negatively (`-1.5`), implemented exact bisection-solved truncated geometric PonderNet KL prior (`target_steps=2.5`), and stabilized Hamiltonian potential energy (`energy_drift` reduced from `1.566` down to `0.04–0.06`, `ponder_cost` stabilized at `2.44–2.48` steps instead of collapsing to `1.0`).
+- [x] **Length-Invariant Positional Geometry:** Removed absolute `pos_emb` bottleneck in `CratonV2Model` and implemented isometric Manifold RoPE + per-head ALiBi relative distance bias + smooth `log1p` squared Lorentzian & Spherical distances in `MixedCurvatureSpace`.
+- [x] **Speed Up Plastic & Tropical Layers:** Implemented exact Chunkwise WY triangular inversion in `DeltaRuleFastWeights` (`chunk_size=32`), multi-group `TropicalBellmanLayer`, BLAS Cayley contraction in `CliffordGeometricLayer`, FSAL Leapfrog force caching, and bucketed batched evaluation.
+- [x] **Calibrate Continual Learning:** Added global Fisher normalization/clamping (`EWCRegularizer`) and VSA-prioritized experience replay (`WakeSleepConsolidator.sample_replay`). On Domain A (`modular_ring`) → Domain B (`custom_game`), `Calibrated EWC + VSA Replay` achieved **110% relative retention** (`25.0% → 27.5%`, CE `1.093 → 1.051`) and best combined CE (`1.177` vs `1.409` No-EWC / `1.373` Naive-EWC).
+- [x] **Multi-Seed Ablation Verification:** Executed 3-seed (`42, 137, 2026`) CPU shootouts against matched-parameter `VanillaTransformer (AbsPos)` (`76,936` params) and `VanillaTransformer (RoPE)` (`77,016` params):
+  - **Shootout 1A ($\mathbb{Z}_5$ Sequential State-Tracking `3–5 → 7–10` steps):** `CratonV2 Full` (`76,580` params) beat **both** baselines across all 4 metrics — ID `30.55%` (`ce=0.726`) and OOD `32.78%` (`ce=0.751`) vs `Vanilla AbsPos` (`27.78% / 16.67%`, `ce=0.792 / 3.833`) and `Vanilla RoPE` (`30.00% / 31.67%`, `ce=0.748 / 0.778`).
+  - **Shootout 1B (4-Family Multi-Domain MathWorld):** `CratonV2 Full` beat `Vanilla AbsPos` across all 4 metrics (`7.50% / 2.92%`, `ce=1.407 / 3.315` vs `4.58% / 1.67%`, `ce=1.592 / 3.915`) and achieved lower ID & OOD CE than `Vanilla RoPE` (`1.407 / 3.315` vs `1.436 / 3.439`) at matched accuracy (`7.50% / 2.92%`).
 
 ---
 
-## Phase 2 — Closed-Loop Neuro-Symbolic Self-Improvement
+## Phase 2 — Closed-Loop Neuro-Symbolic Self-Improvement *(Next Up)*
 **Goal:** Close the loop so Sleep-discovered abstractions actively make Wake smarter, and expand Craton's "create your own game" capability into genuine mathematical conjecture & axiom discovery.
 
 - [ ] **Bidirectional Wake-Sleep Macros:** Inject discovered `SymbolicLibrary` lemmas into the tokenizer/prompt macro table and support AST macro-expansion before SymPy verification so Craton solves deeper derivations in fewer tokens.

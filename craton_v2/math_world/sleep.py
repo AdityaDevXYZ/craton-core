@@ -1,7 +1,7 @@
 import ast
 from collections import Counter
-from dataclasses import dataclass, field
-import math
+from dataclasses import dataclass
+import random
 import torch
 import torch.nn as nn
 
@@ -83,7 +83,6 @@ class SymbolicLibrary:
         newly_learned: list[LearnedLemma] = []
         existing_patterns = {lem.pattern for lem in self.lemmas}
 
-        # Approximate token codelength: 4 bits per AST token; macro call costs 1 token + definition cost
         bits_per_node = 4.0
         for pat, count in pattern_counts.most_common(12):
             if pat in existing_patterns or count < min_occurrences:
@@ -107,12 +106,19 @@ class SymbolicLibrary:
 
 
 class EWCRegularizer:
-    """Elastic Weight Consolidation (Fisher Information diagonal) to prevent catastrophic forgetting
-    across continual mathematical domains.
+    """Calibrated Elastic Weight Consolidation (Normalized Fisher Information diagonal)
+    to balance stability vs plasticity across continual mathematical domains.
     """
 
-    def __init__(self, penalty_weight: float = 50.0):
+    def __init__(
+        self,
+        penalty_weight: float = 10.0,
+        normalize_fisher: bool = True,
+        max_fisher: float = 10.0,
+    ):
         self.penalty_weight = penalty_weight
+        self.normalize_fisher = normalize_fisher
+        self.max_fisher = max_fisher
         self.anchor_params: dict[str, torch.Tensor] = {}
         self.fisher: dict[str, torch.Tensor] = {}
 
@@ -132,10 +138,18 @@ class EWCRegularizer:
                 if p.requires_grad and p.grad is not None:
                     accum[name] += p.grad.detach() ** 2
 
+        mean_scale = 1.0
+        if self.normalize_fisher and accum:
+            total_sum = sum(t.sum().item() for t in accum.values())
+            total_numel = sum(t.numel() for t in accum.values())
+            mean_scale = max(1e-6, (total_sum / n_steps) / max(1, total_numel))
+
         for name, p in model.named_parameters():
             if not p.requires_grad:
                 continue
-            new_f = accum[name] / n_steps
+            new_f = (accum[name] / n_steps) / mean_scale
+            if self.normalize_fisher:
+                new_f = new_f.clamp(max=self.max_fisher)
             if name in self.fisher:
                 self.fisher[name] = 0.5 * self.fisher[name] + 0.5 * new_f
             else:
@@ -159,13 +173,18 @@ class EWCRegularizer:
 
 class WakeSleepConsolidator:
     """Integrates DreamCoder Wake-Sleep MDL library compression, Episodic VSA memory,
-    and EWC anchor consolidation.
+    VSA-prioritized experience replay, and calibrated Fisher EWC consolidation.
     """
 
-    def __init__(self, vsa_dim: int = 256, ewc_weight: float = 50.0):
+    def __init__(
+        self,
+        vsa_dim: int = 256,
+        ewc_weight: float = 10.0,
+        normalize_fisher: bool = True,
+    ):
         self.library = SymbolicLibrary()
         self.vsa_bank = EpisodicVSABank(dim=vsa_dim)
-        self.ewc = EWCRegularizer(penalty_weight=ewc_weight)
+        self.ewc = EWCRegularizer(penalty_weight=ewc_weight, normalize_fisher=normalize_fisher)
         self.verified_buffer: list[dict] = []
 
     def record_wake_win(self, prompt: str, solution: str, family: str, complexity: int) -> None:
@@ -173,6 +192,40 @@ class WakeSleepConsolidator:
             {"prompt": prompt, "solution": solution, "family": family, "complexity": complexity}
         )
         self.vsa_bank.write(prompt, solution, metadata={"family": family, "complexity": complexity})
+
+    def sample_replay(self, k: int = 8, query_prompt: str | None = None, seed: int | None = None) -> list[dict]:
+        """Sample verified episodes prioritizing VSA-similar anchors + diverse family coverage."""
+        if not self.verified_buffer or k <= 0:
+            return []
+        rng = random.Random(seed) if seed is not None else random
+        chosen: list[dict] = []
+        seen_prompts: set[str] = set()
+
+        if query_prompt:
+            vsa_hits = self.vsa_bank.retrieve(query_prompt, top_k=max(1, k // 2))
+            for h in vsa_hits:
+                if h["problem"] not in seen_prompts:
+                    chosen.append(
+                        {
+                            "prompt": h["problem"],
+                            "solution": h["solution"],
+                            "family": h.get("metadata", {}).get("family", "arith_tree"),
+                            "complexity": h.get("metadata", {}).get("complexity", 1),
+                        }
+                    )
+                    seen_prompts.add(h["problem"])
+
+        remaining = k - len(chosen)
+        if remaining > 0:
+            by_family: dict[str, list[dict]] = {}
+            for item in self.verified_buffer:
+                by_family.setdefault(item["family"], []).append(item)
+            families = list(by_family.keys())
+            for i in range(remaining):
+                fam = families[i % len(families)]
+                cand = rng.choice(by_family[fam])
+                chosen.append(cand)
+        return chosen[:k]
 
     def sleep_cycle(
         self,

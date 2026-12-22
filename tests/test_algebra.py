@@ -50,3 +50,7 @@ def test_tropical_bellman_max_plus():
 
     out = trop(torch.randn(2, 5, 8))
     assert out.shape == (2, 5, 8) and torch.isfinite(out).all()
+
+    trop_grouped = TropicalBellmanLayer(d_model=16, init_tau=0.25, n_groups=4)
+    out_g = trop_grouped(torch.randn(2, 5, 16))
+    assert out_g.shape == (2, 5, 16) and torch.isfinite(out_g).all()

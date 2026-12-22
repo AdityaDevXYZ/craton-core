@@ -1,138 +1,813 @@
 {
-  "ablation_shootout": [
-    {
-      "model": "VanillaTransformer (Matched)",
-      "params": 73048,
-      "train_ce": 1.1644,
-      "id": {
-        "accuracy": 0.0781,
-        "solved": 5,
-        "total": 64,
-        "ce_loss": 1.8851,
-        "ponder_cost": 2.0,
-        "energy_drift": 0.0
+  "phase": "Phase 1 Complete",
+  "ablation_shootout": {
+    "seeds": [
+      42,
+      137,
+      2026
+    ],
+    "summary": [
+      {
+        "model": "VanillaTransformer (AbsPos)",
+        "params": 76936,
+        "train_ce": {
+          "mean": 1.4767,
+          "std": 0.0519
+        },
+        "id_acc": {
+          "mean": 0.0458,
+          "std": 0.0156
+        },
+        "id_ce": {
+          "mean": 1.592,
+          "std": 0.0342
+        },
+        "ood_acc": {
+          "mean": 0.0167,
+          "std": 0.0059
+        },
+        "ood_ce": {
+          "mean": 3.9154,
+          "std": 0.4349
+        },
+        "ponder_id": {
+          "mean": 2.0,
+          "std": 0.0
+        },
+        "ponder_ood": {
+          "mean": 2.0,
+          "std": 0.0
+        },
+        "energy_drift": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "mean_seconds": 2.67
       },
-      "ood": {
-        "accuracy": 0.0469,
-        "solved": 3,
-        "total": 64,
-        "ce_loss": 3.1379,
-        "ponder_cost": 2.0,
-        "energy_drift": 0.0
+      {
+        "model": "VanillaTransformer (RoPE)",
+        "params": 77016,
+        "train_ce": {
+          "mean": 1.4009,
+          "std": 0.0727
+        },
+        "id_acc": {
+          "mean": 0.075,
+          "std": 0.0177
+        },
+        "id_ce": {
+          "mean": 1.436,
+          "std": 0.0181
+        },
+        "ood_acc": {
+          "mean": 0.0292,
+          "std": 0.0059
+        },
+        "ood_ce": {
+          "mean": 3.4387,
+          "std": 0.3511
+        },
+        "ponder_id": {
+          "mean": 2.0,
+          "std": 0.0
+        },
+        "ponder_ood": {
+          "mean": 2.0,
+          "std": 0.0
+        },
+        "energy_drift": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "mean_seconds": 2.88
       },
-      "seconds": 3.57
-    },
-    {
-      "model": "Hyperbolic+Symplectic",
-      "params": 25214,
-      "train_ce": 1.4431,
-      "id": {
-        "accuracy": 0.0,
-        "solved": 0,
-        "total": 64,
-        "ce_loss": 1.8378,
-        "ponder_cost": 1.328,
-        "energy_drift": 0.041
+      {
+        "model": "Hyperbolic+Symplectic",
+        "params": 25880,
+        "train_ce": {
+          "mean": 1.3584,
+          "std": 0.1059
+        },
+        "id_acc": {
+          "mean": 0.0458,
+          "std": 0.0118
+        },
+        "id_ce": {
+          "mean": 1.431,
+          "std": 0.0251
+        },
+        "ood_acc": {
+          "mean": 0.0292,
+          "std": 0.0212
+        },
+        "ood_ce": {
+          "mean": 3.2986,
+          "std": 0.3607
+        },
+        "ponder_id": {
+          "mean": 2.7623,
+          "std": 0.2743
+        },
+        "ponder_ood": {
+          "mean": 2.7643,
+          "std": 0.2834
+        },
+        "energy_drift": {
+          "mean": 0.0395,
+          "std": 0.0027
+        },
+        "mean_seconds": 13.29
       },
-      "ood": {
-        "accuracy": 0.0781,
-        "solved": 5,
-        "total": 64,
-        "ce_loss": 3.0808,
-        "ponder_cost": 1.423,
-        "energy_drift": 0.04165
+      {
+        "model": "FastWeights+VSA+Tropical",
+        "params": 82460,
+        "train_ce": {
+          "mean": 1.4249,
+          "std": 0.082
+        },
+        "id_acc": {
+          "mean": 0.0792,
+          "std": 0.0212
+        },
+        "id_ce": {
+          "mean": 1.4228,
+          "std": 0.025
+        },
+        "ood_acc": {
+          "mean": 0.0208,
+          "std": 0.0059
+        },
+        "ood_ce": {
+          "mean": 3.2863,
+          "std": 0.3324
+        },
+        "ponder_id": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "ponder_ood": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "energy_drift": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "mean_seconds": 12.76
       },
-      "seconds": 11.2
-    },
-    {
-      "model": "FastWeights+VSA+Tropical",
-      "params": 93258,
-      "train_ce": 1.2039,
-      "id": {
-        "accuracy": 0.0156,
-        "solved": 1,
-        "total": 64,
-        "ce_loss": 1.8859,
-        "ponder_cost": 1.0,
-        "energy_drift": 0.0
-      },
-      "ood": {
-        "accuracy": 0.0312,
-        "solved": 2,
-        "total": 64,
-        "ce_loss": 3.2656,
-        "ponder_cost": 1.0,
-        "energy_drift": 0.0
-      },
-      "seconds": 27.59
-    },
-    {
-      "model": "CratonV2 Full (All Combined)",
-      "params": 80392,
-      "train_ce": 1.4118,
-      "id": {
-        "accuracy": 0.0625,
-        "solved": 4,
-        "total": 64,
-        "ce_loss": 1.8004,
-        "ponder_cost": 1.0,
-        "energy_drift": 1.3931
-      },
-      "ood": {
-        "accuracy": 0.0156,
-        "solved": 1,
-        "total": 64,
-        "ce_loss": 3.371,
-        "ponder_cost": 1.0,
-        "energy_drift": 1.56594
-      },
-      "seconds": 38.81
+      {
+        "model": "CratonV2 Full (All Combined)",
+        "params": 76580,
+        "train_ce": {
+          "mean": 1.3663,
+          "std": 0.1088
+        },
+        "id_acc": {
+          "mean": 0.075,
+          "std": 0.027
+        },
+        "id_ce": {
+          "mean": 1.4075,
+          "std": 0.013
+        },
+        "ood_acc": {
+          "mean": 0.0292,
+          "std": 0.0059
+        },
+        "ood_ce": {
+          "mean": 3.3151,
+          "std": 0.3439
+        },
+        "ponder_id": {
+          "mean": 2.4383,
+          "std": 0.011
+        },
+        "ponder_ood": {
+          "mean": 2.4427,
+          "std": 0.016
+        },
+        "energy_drift": {
+          "mean": 0.0412,
+          "std": 0.0061
+        },
+        "mean_seconds": 25.34
+      }
+    ],
+    "per_seed": {
+      "VanillaTransformer (AbsPos)": [
+        {
+          "seed": 42,
+          "params": 76936,
+          "train_ce": 1.4385,
+          "id": {
+            "accuracy": 0.0625,
+            "solved": 5,
+            "total": 80,
+            "ce_loss": 1.6074,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.05,
+              "modular_ring": 0.05,
+              "tropical_dp": 0.0,
+              "custom_game": 0.15
+            }
+          },
+          "ood": {
+            "accuracy": 0.025,
+            "solved": 2,
+            "total": 80,
+            "ce_loss": 3.9159,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.1,
+              "tropical_dp": 0.0,
+              "custom_game": 0.0
+            }
+          },
+          "seconds": 3.87
+        },
+        {
+          "seed": 137,
+          "params": 76936,
+          "train_ce": 1.5501,
+          "id": {
+            "accuracy": 0.025,
+            "solved": 2,
+            "total": 80,
+            "ce_loss": 1.5446,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.05,
+              "modular_ring": 0.0,
+              "tropical_dp": 0.0,
+              "custom_game": 0.05
+            }
+          },
+          "ood": {
+            "accuracy": 0.0125,
+            "solved": 1,
+            "total": 80,
+            "ce_loss": 4.4478,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.05,
+              "tropical_dp": 0.0,
+              "custom_game": 0.0
+            }
+          },
+          "seconds": 2.06
+        },
+        {
+          "seed": 2026,
+          "params": 76936,
+          "train_ce": 1.4416,
+          "id": {
+            "accuracy": 0.05,
+            "solved": 4,
+            "total": 80,
+            "ce_loss": 1.6241,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.2,
+              "tropical_dp": 0.0,
+              "custom_game": 0.0
+            }
+          },
+          "ood": {
+            "accuracy": 0.0125,
+            "solved": 1,
+            "total": 80,
+            "ce_loss": 3.3825,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.05,
+              "modular_ring": 0.0,
+              "tropical_dp": 0.0,
+              "custom_game": 0.0
+            }
+          },
+          "seconds": 2.09
+        }
+      ],
+      "VanillaTransformer (RoPE)": [
+        {
+          "seed": 42,
+          "params": 77016,
+          "train_ce": 1.4282,
+          "id": {
+            "accuracy": 0.0625,
+            "solved": 5,
+            "total": 80,
+            "ce_loss": 1.4593,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.05,
+              "modular_ring": 0.0,
+              "tropical_dp": 0.1,
+              "custom_game": 0.1
+            }
+          },
+          "ood": {
+            "accuracy": 0.0375,
+            "solved": 3,
+            "total": 80,
+            "ce_loss": 3.3275,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.1,
+              "tropical_dp": 0.05,
+              "custom_game": 0.0
+            }
+          },
+          "seconds": 3.0
+        },
+        {
+          "seed": 137,
+          "params": 77016,
+          "train_ce": 1.4732,
+          "id": {
+            "accuracy": 0.0625,
+            "solved": 5,
+            "total": 80,
+            "ce_loss": 1.4152,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.2,
+              "tropical_dp": 0.0,
+              "custom_game": 0.05
+            }
+          },
+          "ood": {
+            "accuracy": 0.025,
+            "solved": 2,
+            "total": 80,
+            "ce_loss": 3.9134,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.1,
+              "tropical_dp": 0.0,
+              "custom_game": 0.0
+            }
+          },
+          "seconds": 2.84
+        },
+        {
+          "seed": 2026,
+          "params": 77016,
+          "train_ce": 1.3014,
+          "id": {
+            "accuracy": 0.1,
+            "solved": 8,
+            "total": 80,
+            "ce_loss": 1.4334,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.2,
+              "tropical_dp": 0.1,
+              "custom_game": 0.1
+            }
+          },
+          "ood": {
+            "accuracy": 0.025,
+            "solved": 2,
+            "total": 80,
+            "ce_loss": 3.0752,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.05,
+              "tropical_dp": 0.0,
+              "custom_game": 0.05
+            }
+          },
+          "seconds": 2.79
+        }
+      ],
+      "Hyperbolic+Symplectic": [
+        {
+          "seed": 42,
+          "params": 25880,
+          "train_ce": 1.3522,
+          "id": {
+            "accuracy": 0.0375,
+            "solved": 3,
+            "total": 80,
+            "ce_loss": 1.4561,
+            "ponder_cost": 3.098,
+            "energy_drift": 0.0434,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.0,
+              "tropical_dp": 0.05,
+              "custom_game": 0.1
+            }
+          },
+          "ood": {
+            "accuracy": 0.05,
+            "solved": 4,
+            "total": 80,
+            "ce_loss": 3.1887,
+            "ponder_cost": 3.107,
+            "energy_drift": 0.04312,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.1,
+              "tropical_dp": 0.1,
+              "custom_game": 0.0
+            }
+          },
+          "seconds": 13.68
+        },
+        {
+          "seed": 137,
+          "params": 25880,
+          "train_ce": 1.491,
+          "id": {
+            "accuracy": 0.0375,
+            "solved": 3,
+            "total": 80,
+            "ce_loss": 1.3967,
+            "ponder_cost": 2.763,
+            "energy_drift": 0.03861,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.1,
+              "tropical_dp": 0.0,
+              "custom_game": 0.05
+            }
+          },
+          "ood": {
+            "accuracy": 0.0,
+            "solved": 0,
+            "total": 80,
+            "ce_loss": 3.7849,
+            "ponder_cost": 2.773,
+            "energy_drift": 0.03877,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.0,
+              "tropical_dp": 0.0,
+              "custom_game": 0.0
+            }
+          },
+          "seconds": 13.12
+        },
+        {
+          "seed": 2026,
+          "params": 25880,
+          "train_ce": 1.2319,
+          "id": {
+            "accuracy": 0.0625,
+            "solved": 5,
+            "total": 80,
+            "ce_loss": 1.4403,
+            "ponder_cost": 2.426,
+            "energy_drift": 0.0349,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.15,
+              "tropical_dp": 0.05,
+              "custom_game": 0.05
+            }
+          },
+          "ood": {
+            "accuracy": 0.0375,
+            "solved": 3,
+            "total": 80,
+            "ce_loss": 2.9221,
+            "ponder_cost": 2.413,
+            "energy_drift": 0.03655,
+            "per_family_acc": {
+              "arith_tree": 0.05,
+              "modular_ring": 0.1,
+              "tropical_dp": 0.0,
+              "custom_game": 0.0
+            }
+          },
+          "seconds": 13.07
+        }
+      ],
+      "FastWeights+VSA+Tropical": [
+        {
+          "seed": 42,
+          "params": 82460,
+          "train_ce": 1.455,
+          "id": {
+            "accuracy": 0.0875,
+            "solved": 7,
+            "total": 80,
+            "ce_loss": 1.4429,
+            "ponder_cost": 1.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.05,
+              "modular_ring": 0.05,
+              "tropical_dp": 0.15,
+              "custom_game": 0.1
+            }
+          },
+          "ood": {
+            "accuracy": 0.025,
+            "solved": 2,
+            "total": 80,
+            "ce_loss": 3.1094,
+            "ponder_cost": 1.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.1,
+              "tropical_dp": 0.0,
+              "custom_game": 0.0
+            }
+          },
+          "seconds": 12.83
+        },
+        {
+          "seed": 137,
+          "params": 82460,
+          "train_ce": 1.5068,
+          "id": {
+            "accuracy": 0.05,
+            "solved": 4,
+            "total": 80,
+            "ce_loss": 1.3876,
+            "ponder_cost": 1.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.15,
+              "tropical_dp": 0.0,
+              "custom_game": 0.05
+            }
+          },
+          "ood": {
+            "accuracy": 0.0125,
+            "solved": 1,
+            "total": 80,
+            "ce_loss": 3.7519,
+            "ponder_cost": 1.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.05,
+              "tropical_dp": 0.0,
+              "custom_game": 0.0
+            }
+          },
+          "seconds": 13.14
+        },
+        {
+          "seed": 2026,
+          "params": 82460,
+          "train_ce": 1.3129,
+          "id": {
+            "accuracy": 0.1,
+            "solved": 8,
+            "total": 80,
+            "ce_loss": 1.438,
+            "ponder_cost": 1.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.2,
+              "tropical_dp": 0.1,
+              "custom_game": 0.1
+            }
+          },
+          "ood": {
+            "accuracy": 0.025,
+            "solved": 2,
+            "total": 80,
+            "ce_loss": 2.9975,
+            "ponder_cost": 1.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.05,
+              "tropical_dp": 0.0,
+              "custom_game": 0.05
+            }
+          },
+          "seconds": 12.32
+        }
+      ],
+      "CratonV2 Full (All Combined)": [
+        {
+          "seed": 42,
+          "params": 76580,
+          "train_ce": 1.3973,
+          "id": {
+            "accuracy": 0.0375,
+            "solved": 3,
+            "total": 80,
+            "ce_loss": 1.4005,
+            "ponder_cost": 2.423,
+            "energy_drift": 0.04234,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.0,
+              "tropical_dp": 0.05,
+              "custom_game": 0.1
+            }
+          },
+          "ood": {
+            "accuracy": 0.0375,
+            "solved": 3,
+            "total": 80,
+            "ce_loss": 3.3411,
+            "ponder_cost": 2.424,
+            "energy_drift": 0.04287,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.15,
+              "tropical_dp": 0.0,
+              "custom_game": 0.0
+            }
+          },
+          "seconds": 25.23
+        },
+        {
+          "seed": 137,
+          "params": 76580,
+          "train_ce": 1.4813,
+          "id": {
+            "accuracy": 0.0875,
+            "solved": 7,
+            "total": 80,
+            "ce_loss": 1.3963,
+            "ponder_cost": 2.444,
+            "energy_drift": 0.04624,
+            "per_family_acc": {
+              "arith_tree": 0.05,
+              "modular_ring": 0.25,
+              "tropical_dp": 0.0,
+              "custom_game": 0.05
+            }
+          },
+          "ood": {
+            "accuracy": 0.025,
+            "solved": 2,
+            "total": 80,
+            "ce_loss": 3.7228,
+            "ponder_cost": 2.463,
+            "energy_drift": 0.04779,
+            "per_family_acc": {
+              "arith_tree": 0.05,
+              "modular_ring": 0.05,
+              "tropical_dp": 0.0,
+              "custom_game": 0.0
+            }
+          },
+          "seconds": 26.36
+        },
+        {
+          "seed": 2026,
+          "params": 76580,
+          "train_ce": 1.2203,
+          "id": {
+            "accuracy": 0.1,
+            "solved": 8,
+            "total": 80,
+            "ce_loss": 1.4258,
+            "ponder_cost": 2.448,
+            "energy_drift": 0.03402,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.2,
+              "tropical_dp": 0.1,
+              "custom_game": 0.1
+            }
+          },
+          "ood": {
+            "accuracy": 0.025,
+            "solved": 2,
+            "total": 80,
+            "ce_loss": 2.8815,
+            "ponder_cost": 2.441,
+            "energy_drift": 0.03303,
+            "per_family_acc": {
+              "arith_tree": 0.0,
+              "modular_ring": 0.05,
+              "tropical_dp": 0.0,
+              "custom_game": 0.05
+            }
+          },
+          "seconds": 24.43
+        }
+      ]
     }
-  ],
+  },
   "continual_ewc": {
     "domain_a_before": {
-      "accuracy": 0.15,
-      "solved": 3,
-      "total": 20,
-      "ce_loss": 1.0617,
-      "ponder_cost": 2.0,
-      "energy_drift": 1.96662
+      "accuracy": 0.25,
+      "solved": 10,
+      "total": 40,
+      "ce_loss": 1.0931,
+      "ponder_cost": 1.954,
+      "energy_drift": 0.02054,
+      "per_family_acc": {
+        "modular_ring": 0.25
+      }
     },
     "no_ewc": {
       "domain_a": {
-        "accuracy": 0.0,
-        "solved": 0,
-        "total": 20,
-        "ce_loss": 2.0416,
-        "ponder_cost": 2.0,
-        "energy_drift": 1.96382
+        "accuracy": 0.25,
+        "solved": 10,
+        "total": 40,
+        "ce_loss": 1.5501,
+        "ponder_cost": 1.937,
+        "energy_drift": 0.02166,
+        "per_family_acc": {
+          "modular_ring": 0.25
+        }
+      },
+      "domain_b": {
+        "accuracy": 0.075,
+        "solved": 3,
+        "total": 40,
+        "ce_loss": 1.2685,
+        "ponder_cost": 1.988,
+        "energy_drift": 0.01724,
+        "per_family_acc": {
+          "custom_game": 0.075
+        }
+      },
+      "combined_acc": 0.1625,
+      "combined_ce": 1.4093,
+      "relative_retention": 1.0
+    },
+    "naive_ewc": {
+      "domain_a": {
+        "accuracy": 0.25,
+        "solved": 10,
+        "total": 40,
+        "ce_loss": 1.4647,
+        "ponder_cost": 1.947,
+        "energy_drift": 0.02373,
+        "per_family_acc": {
+          "modular_ring": 0.25
+        }
+      },
+      "domain_b": {
+        "accuracy": 0.075,
+        "solved": 3,
+        "total": 40,
+        "ce_loss": 1.2811,
+        "ponder_cost": 1.991,
+        "energy_drift": 0.0176,
+        "per_family_acc": {
+          "custom_game": 0.075
+        }
+      },
+      "combined_acc": 0.1625,
+      "combined_ce": 1.3729,
+      "relative_retention": 1.0
+    },
+    "calibrated_ewc_vsa_replay": {
+      "domain_a": {
+        "accuracy": 0.275,
+        "solved": 11,
+        "total": 40,
+        "ce_loss": 1.0512,
+        "ponder_cost": 1.972,
+        "energy_drift": 0.02768,
+        "per_family_acc": {
+          "modular_ring": 0.275
+        }
       },
       "domain_b": {
         "accuracy": 0.05,
-        "solved": 1,
-        "total": 20,
-        "ce_loss": 1.3149,
-        "ponder_cost": 2.0,
-        "energy_drift": 2.38523
-      }
-    },
-    "with_ewc": {
-      "domain_a": {
-        "accuracy": 0.15,
-        "solved": 3,
-        "total": 20,
-        "ce_loss": 1.4138,
-        "ponder_cost": 1.0,
-        "energy_drift": 3.19201
+        "solved": 2,
+        "total": 40,
+        "ce_loss": 1.3035,
+        "ponder_cost": 2.064,
+        "energy_drift": 0.02998,
+        "per_family_acc": {
+          "custom_game": 0.05
+        }
       },
-      "domain_b": {
-        "accuracy": 0.0,
-        "solved": 0,
-        "total": 20,
-        "ce_loss": 1.8811,
-        "ponder_cost": 1.0,
-        "energy_drift": 3.17927
-      }
+      "combined_acc": 0.1625,
+      "combined_ce": 1.1774,
+      "relative_retention": 1.1
     }
   },
   "open_ended_self_play": {
@@ -140,165 +815,789 @@
       {
         "generation": 1,
         "promoted": true,
-        "heldout_acc": 0.0833,
-        "heldout_ce": 3.5277,
-        "ponder_cost": 2.0,
+        "heldout_acc": 0.1389,
+        "heldout_ce": 1.5407,
+        "ponder_cost": 2.436,
         "sleep": {
-          "total_episodes": 16,
+          "total_episodes": 24,
           "new_lemmas": [
             "LEMMA_0",
             "LEMMA_1",
             "LEMMA_2",
-            "LEMMA_3"
-          ],
-          "total_lemmas": 4,
-          "total_mdl_savings_bits": 92.0
-        }
-      },
-      {
-        "generation": 2,
-        "promoted": true,
-        "heldout_acc": 0.0833,
-        "heldout_ce": 2.8131,
-        "ponder_cost": 1.0,
-        "sleep": {
-          "total_episodes": 26,
-          "new_lemmas": [
-            "LEMMA_4"
-          ],
-          "total_lemmas": 5,
-          "total_mdl_savings_bits": 94.0
-        }
-      },
-      {
-        "generation": 3,
-        "promoted": false,
-        "heldout_acc": 0.0,
-        "heldout_ce": 3.3909,
-        "ponder_cost": 1.0,
-        "sleep": {
-          "total_episodes": 36,
-          "new_lemmas": [
+            "LEMMA_3",
+            "LEMMA_4",
             "LEMMA_5",
             "LEMMA_6",
             "LEMMA_7",
             "LEMMA_8"
           ],
           "total_lemmas": 9,
-          "total_mdl_savings_bits": 162.0
+          "total_mdl_savings_bits": 648.0
         }
       },
       {
-        "generation": 4,
-        "promoted": true,
+        "generation": 2,
+        "promoted": false,
         "heldout_acc": 0.0833,
-        "heldout_ce": 2.9738,
-        "ponder_cost": 1.0,
+        "heldout_ce": 1.3129,
+        "ponder_cost": 2.508,
         "sleep": {
-          "total_episodes": 43,
+          "total_episodes": 33,
           "new_lemmas": [
             "LEMMA_9",
             "LEMMA_10",
             "LEMMA_11"
           ],
           "total_lemmas": 12,
-          "total_mdl_savings_bits": 194.0
+          "total_mdl_savings_bits": 948.0
+        }
+      },
+      {
+        "generation": 3,
+        "promoted": false,
+        "heldout_acc": 0.0833,
+        "heldout_ce": 1.2678,
+        "ponder_cost": 2.594,
+        "sleep": {
+          "total_episodes": 37,
+          "new_lemmas": [],
+          "total_lemmas": 12,
+          "total_mdl_savings_bits": 948.0
+        }
+      },
+      {
+        "generation": 4,
+        "promoted": false,
+        "heldout_acc": 0.0833,
+        "heldout_ce": 1.2252,
+        "ponder_cost": 2.605,
+        "sleep": {
+          "total_episodes": 41,
+          "new_lemmas": [],
+          "total_lemmas": 12,
+          "total_mdl_savings_bits": 948.0
         }
       }
     ],
     "curriculum_summary": {
       "arith_tree": {
-        "total_attempts": 7,
-        "mean_solve_ema": 0.234,
-        "mean_progress": 0.8587
+        "total_attempts": 14,
+        "mean_solve_ema": 0.034,
+        "mean_progress": 0.7124
       },
       "modular_ring": {
-        "total_attempts": 8,
-        "mean_solve_ema": 0.198,
-        "mean_progress": 1.3834
-      },
-      "linear_eq": {
-        "total_attempts": 13,
-        "mean_solve_ema": 0.216,
-        "mean_progress": 1.7559
-      },
-      "symbolic_calc": {
         "total_attempts": 12,
         "mean_solve_ema": 0.091,
-        "mean_progress": 0.689
+        "mean_progress": 0.9176
+      },
+      "linear_eq": {
+        "total_attempts": 18,
+        "mean_solve_ema": 0.055,
+        "mean_progress": 0.7272
+      },
+      "symbolic_calc": {
+        "total_attempts": 19,
+        "mean_solve_ema": 0.0,
+        "mean_progress": 1.5798
       },
       "tropical_dp": {
-        "total_attempts": 10,
-        "mean_solve_ema": 0.178,
-        "mean_progress": 1.4269
+        "total_attempts": 17,
+        "mean_solve_ema": 0.122,
+        "mean_progress": 1.6337
       },
       "custom_game": {
-        "total_attempts": 14,
-        "mean_solve_ema": 0.268,
-        "mean_progress": 1.299
+        "total_attempts": 16,
+        "mean_solve_ema": 0.147,
+        "mean_progress": 1.1062
       }
     },
     "learned_lemmas": [
       {
         "name": "LEMMA_0",
         "pattern": "(u0 ^ c0)",
-        "occurrences": 6,
-        "mdl_savings_bits": 20.0
+        "occurrences": 21,
+        "mdl_savings_bits": 110.0
       },
       {
         "name": "LEMMA_1",
         "pattern": "(c0 * (u0 ^ c1))",
-        "occurrences": 4,
-        "mdl_savings_bits": 32.0
+        "occurrences": 16,
+        "mdl_savings_bits": 200.0
       },
       {
         "name": "LEMMA_2",
-        "pattern": "(((-c0) * (u0 ^ c1)) - (c2 * (u0 ^ c3)))",
-        "occurrences": 2,
-        "mdl_savings_bits": 32.0
+        "pattern": "(c0 * u0)",
+        "occurrences": 6,
+        "mdl_savings_bits": 20.0
       },
       {
         "name": "LEMMA_3",
-        "pattern": "((-c0) * (u0 ^ c1))",
-        "occurrences": 2,
-        "mdl_savings_bits": 8.0
+        "pattern": "(((-c0) * (u0 ^ c1)) - (c2 * (u0 ^ c3)))",
+        "occurrences": 4,
+        "mdl_savings_bits": 116.0
       },
       {
         "name": "LEMMA_4",
-        "pattern": "(c0 * u0)",
-        "occurrences": 3,
-        "mdl_savings_bits": 2.0
+        "pattern": "((-c0) * (u0 ^ c1))",
+        "occurrences": 4,
+        "mdl_savings_bits": 44.0
       },
       {
         "name": "LEMMA_5",
-        "pattern": "(c0 * c1)",
+        "pattern": "(u0 + c0)",
         "occurrences": 3,
         "mdl_savings_bits": 2.0
       },
       {
         "name": "LEMMA_6",
-        "pattern": "(c0 - (-c1))",
-        "occurrences": 3,
-        "mdl_savings_bits": 10.0
+        "pattern": "((c0 * (u0 ^ c1)) + (c2 * (u0 ^ c3)))",
+        "occurrences": 2,
+        "mdl_savings_bits": 28.0
       },
       {
         "name": "LEMMA_7",
-        "pattern": "((((-c0) * (u0 ^ c1)) - (c2 * u0)) - c3)",
+        "pattern": "(((((-c0) * (u0 ^ c1)) - (c2 * (u0 ^ c3))) - (c4 * (u0 ^ c5))) + (c6 * u0))",
         "occurrences": 2,
-        "mdl_savings_bits": 32.0
+        "mdl_savings_bits": 72.0
       },
       {
         "name": "LEMMA_8",
-        "pattern": "(((-c0) * (u0 ^ c1)) - (c2 * u0))",
+        "pattern": "((((-c0) * (u0 ^ c1)) - (c2 * (u0 ^ c3))) - (c4 * (u0 ^ c5)))",
         "occurrences": 2,
-        "mdl_savings_bits": 24.0
+        "mdl_savings_bits": 56.0
       },
       {
         "name": "LEMMA_9",
-        "pattern": "(c0 * (-c1))",
-        "occurrences": 4,
-        "mdl_savings_bits": 20.0
+        "pattern": "((-c0) * c1)",
+        "occurrences": 6,
+        "mdl_savings_bits": 40.0
       }
     ]
+  },
+  "state_tracking_shootout": {
+    "seeds": [
+      42,
+      137,
+      2026
+    ],
+    "summary": [
+      {
+        "model": "VanillaTransformer (AbsPos)",
+        "params": 76936,
+        "train_ce": {
+          "mean": 0.79,
+          "std": 0.0108
+        },
+        "id_acc": {
+          "mean": 0.2778,
+          "std": 0.0314
+        },
+        "id_ce": {
+          "mean": 0.7918,
+          "std": 0.0111
+        },
+        "ood_acc": {
+          "mean": 0.1667,
+          "std": 0.0816
+        },
+        "ood_ce": {
+          "mean": 3.8329,
+          "std": 0.4943
+        },
+        "ponder_id": {
+          "mean": 2.0,
+          "std": 0.0
+        },
+        "ponder_ood": {
+          "mean": 2.0,
+          "std": 0.0
+        },
+        "energy_drift": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "mean_seconds": 3.18
+      },
+      {
+        "model": "VanillaTransformer (RoPE)",
+        "params": 77016,
+        "train_ce": {
+          "mean": 0.7337,
+          "std": 0.0331
+        },
+        "id_acc": {
+          "mean": 0.3,
+          "std": 0.0272
+        },
+        "id_ce": {
+          "mean": 0.7481,
+          "std": 0.0103
+        },
+        "ood_acc": {
+          "mean": 0.3167,
+          "std": 0.0408
+        },
+        "ood_ce": {
+          "mean": 0.7777,
+          "std": 0.0243
+        },
+        "ponder_id": {
+          "mean": 2.0,
+          "std": 0.0
+        },
+        "ponder_ood": {
+          "mean": 2.0,
+          "std": 0.0
+        },
+        "energy_drift": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "mean_seconds": 3.81
+      },
+      {
+        "model": "Hyperbolic+Symplectic",
+        "params": 25880,
+        "train_ce": {
+          "mean": 0.7364,
+          "std": 0.0286
+        },
+        "id_acc": {
+          "mean": 0.2667,
+          "std": 0.036
+        },
+        "id_ce": {
+          "mean": 0.7542,
+          "std": 0.0178
+        },
+        "ood_acc": {
+          "mean": 0.2667,
+          "std": 0.0681
+        },
+        "ood_ce": {
+          "mean": 0.7845,
+          "std": 0.0389
+        },
+        "ponder_id": {
+          "mean": 2.45,
+          "std": 0.0388
+        },
+        "ponder_ood": {
+          "mean": 2.4457,
+          "std": 0.034
+        },
+        "energy_drift": {
+          "mean": 0.0626,
+          "std": 0.0193
+        },
+        "mean_seconds": 16.65
+      },
+      {
+        "model": "FastWeights+VSA+Tropical",
+        "params": 82460,
+        "train_ce": {
+          "mean": 0.7259,
+          "std": 0.0439
+        },
+        "id_acc": {
+          "mean": 0.2889,
+          "std": 0.055
+        },
+        "id_ce": {
+          "mean": 0.7249,
+          "std": 0.0152
+        },
+        "ood_acc": {
+          "mean": 0.25,
+          "std": 0.0272
+        },
+        "ood_ce": {
+          "mean": 0.7662,
+          "std": 0.0342
+        },
+        "ponder_id": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "ponder_ood": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "energy_drift": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "mean_seconds": 15.16
+      },
+      {
+        "model": "CratonV2 Full (All Combined)",
+        "params": 76580,
+        "train_ce": {
+          "mean": 0.7111,
+          "std": 0.052
+        },
+        "id_acc": {
+          "mean": 0.3055,
+          "std": 0.0393
+        },
+        "id_ce": {
+          "mean": 0.726,
+          "std": 0.0042
+        },
+        "ood_acc": {
+          "mean": 0.3278,
+          "std": 0.0685
+        },
+        "ood_ce": {
+          "mean": 0.7507,
+          "std": 0.0498
+        },
+        "ponder_id": {
+          "mean": 2.477,
+          "std": 0.0082
+        },
+        "ponder_ood": {
+          "mean": 2.4683,
+          "std": 0.0119
+        },
+        "energy_drift": {
+          "mean": 0.06,
+          "std": 0.0264
+        },
+        "mean_seconds": 30.49
+      }
+    ],
+    "per_seed": {
+      "VanillaTransformer (AbsPos)": [
+        {
+          "seed": 42,
+          "params": 76936,
+          "train_ce": 0.7821,
+          "id": {
+            "accuracy": 0.3,
+            "solved": 18,
+            "total": 60,
+            "ce_loss": 0.7902,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.3
+            }
+          },
+          "ood": {
+            "accuracy": 0.0667,
+            "solved": 4,
+            "total": 60,
+            "ce_loss": 3.9465,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.0667
+            }
+          },
+          "seconds": 4.24
+        },
+        {
+          "seed": 137,
+          "params": 76936,
+          "train_ce": 0.7826,
+          "id": {
+            "accuracy": 0.2333,
+            "solved": 14,
+            "total": 60,
+            "ce_loss": 0.8061,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.2333
+            }
+          },
+          "ood": {
+            "accuracy": 0.2667,
+            "solved": 16,
+            "total": 60,
+            "ce_loss": 4.3735,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.2667
+            }
+          },
+          "seconds": 2.7
+        },
+        {
+          "seed": 2026,
+          "params": 76936,
+          "train_ce": 0.8053,
+          "id": {
+            "accuracy": 0.3,
+            "solved": 18,
+            "total": 60,
+            "ce_loss": 0.779,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.3
+            }
+          },
+          "ood": {
+            "accuracy": 0.1667,
+            "solved": 10,
+            "total": 60,
+            "ce_loss": 3.1788,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.1667
+            }
+          },
+          "seconds": 2.61
+        }
+      ],
+      "VanillaTransformer (RoPE)": [
+        {
+          "seed": 42,
+          "params": 77016,
+          "train_ce": 0.6949,
+          "id": {
+            "accuracy": 0.2667,
+            "solved": 16,
+            "total": 60,
+            "ce_loss": 0.7363,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.2667
+            }
+          },
+          "ood": {
+            "accuracy": 0.2667,
+            "solved": 16,
+            "total": 60,
+            "ce_loss": 0.8119,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.2667
+            }
+          },
+          "seconds": 3.89
+        },
+        {
+          "seed": 137,
+          "params": 77016,
+          "train_ce": 0.7305,
+          "id": {
+            "accuracy": 0.3333,
+            "solved": 20,
+            "total": 60,
+            "ce_loss": 0.7613,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.3333
+            }
+          },
+          "ood": {
+            "accuracy": 0.3667,
+            "solved": 22,
+            "total": 60,
+            "ce_loss": 0.7573,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.3667
+            }
+          },
+          "seconds": 3.73
+        },
+        {
+          "seed": 2026,
+          "params": 77016,
+          "train_ce": 0.7758,
+          "id": {
+            "accuracy": 0.3,
+            "solved": 18,
+            "total": 60,
+            "ce_loss": 0.7467,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.3
+            }
+          },
+          "ood": {
+            "accuracy": 0.3167,
+            "solved": 19,
+            "total": 60,
+            "ce_loss": 0.764,
+            "ponder_cost": 2.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.3167
+            }
+          },
+          "seconds": 3.81
+        }
+      ],
+      "Hyperbolic+Symplectic": [
+        {
+          "seed": 42,
+          "params": 25880,
+          "train_ce": 0.709,
+          "id": {
+            "accuracy": 0.25,
+            "solved": 15,
+            "total": 60,
+            "ce_loss": 0.7332,
+            "ponder_cost": 2.411,
+            "energy_drift": 0.04784,
+            "per_family_acc": {
+              "modular_ring": 0.25
+            }
+          },
+          "ood": {
+            "accuracy": 0.1833,
+            "solved": 11,
+            "total": 60,
+            "ce_loss": 0.8263,
+            "ponder_cost": 2.399,
+            "energy_drift": 0.04567,
+            "per_family_acc": {
+              "modular_ring": 0.1833
+            }
+          },
+          "seconds": 16.51
+        },
+        {
+          "seed": 137,
+          "params": 25880,
+          "train_ce": 0.7243,
+          "id": {
+            "accuracy": 0.2333,
+            "solved": 14,
+            "total": 60,
+            "ce_loss": 0.7767,
+            "ponder_cost": 2.503,
+            "energy_drift": 0.05254,
+            "per_family_acc": {
+              "modular_ring": 0.2333
+            }
+          },
+          "ood": {
+            "accuracy": 0.35,
+            "solved": 21,
+            "total": 60,
+            "ce_loss": 0.7327,
+            "ponder_cost": 2.459,
+            "energy_drift": 0.0526,
+            "per_family_acc": {
+              "modular_ring": 0.35
+            }
+          },
+          "seconds": 16.61
+        },
+        {
+          "seed": 2026,
+          "params": 25880,
+          "train_ce": 0.7758,
+          "id": {
+            "accuracy": 0.3167,
+            "solved": 19,
+            "total": 60,
+            "ce_loss": 0.7527,
+            "ponder_cost": 2.436,
+            "energy_drift": 0.09063,
+            "per_family_acc": {
+              "modular_ring": 0.3167
+            }
+          },
+          "ood": {
+            "accuracy": 0.2667,
+            "solved": 16,
+            "total": 60,
+            "ce_loss": 0.7946,
+            "ponder_cost": 2.479,
+            "energy_drift": 0.08956,
+            "per_family_acc": {
+              "modular_ring": 0.2667
+            }
+          },
+          "seconds": 16.82
+        }
+      ],
+      "FastWeights+VSA+Tropical": [
+        {
+          "seed": 42,
+          "params": 82460,
+          "train_ce": 0.6726,
+          "id": {
+            "accuracy": 0.25,
+            "solved": 15,
+            "total": 60,
+            "ce_loss": 0.7289,
+            "ponder_cost": 1.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.25
+            }
+          },
+          "ood": {
+            "accuracy": 0.2167,
+            "solved": 13,
+            "total": 60,
+            "ce_loss": 0.8046,
+            "ponder_cost": 1.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.2167
+            }
+          },
+          "seconds": 15.25
+        },
+        {
+          "seed": 137,
+          "params": 82460,
+          "train_ce": 0.725,
+          "id": {
+            "accuracy": 0.25,
+            "solved": 15,
+            "total": 60,
+            "ce_loss": 0.7412,
+            "ponder_cost": 1.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.25
+            }
+          },
+          "ood": {
+            "accuracy": 0.2833,
+            "solved": 17,
+            "total": 60,
+            "ce_loss": 0.7215,
+            "ponder_cost": 1.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.2833
+            }
+          },
+          "seconds": 14.86
+        },
+        {
+          "seed": 2026,
+          "params": 82460,
+          "train_ce": 0.78,
+          "id": {
+            "accuracy": 0.3667,
+            "solved": 22,
+            "total": 60,
+            "ce_loss": 0.7047,
+            "ponder_cost": 1.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.3667
+            }
+          },
+          "ood": {
+            "accuracy": 0.25,
+            "solved": 15,
+            "total": 60,
+            "ce_loss": 0.7724,
+            "ponder_cost": 1.0,
+            "energy_drift": 0.0,
+            "per_family_acc": {
+              "modular_ring": 0.25
+            }
+          },
+          "seconds": 15.38
+        }
+      ],
+      "CratonV2 Full (All Combined)": [
+        {
+          "seed": 42,
+          "params": 76580,
+          "train_ce": 0.6413,
+          "id": {
+            "accuracy": 0.25,
+            "solved": 15,
+            "total": 60,
+            "ce_loss": 0.72,
+            "ponder_cost": 2.467,
+            "energy_drift": 0.06414,
+            "per_family_acc": {
+              "modular_ring": 0.25
+            }
+          },
+          "ood": {
+            "accuracy": 0.25,
+            "solved": 15,
+            "total": 60,
+            "ce_loss": 0.8027,
+            "ponder_cost": 2.452,
+            "energy_drift": 0.07625,
+            "per_family_acc": {
+              "modular_ring": 0.25
+            }
+          },
+          "seconds": 30.54
+        },
+        {
+          "seed": 137,
+          "params": 76580,
+          "train_ce": 0.7262,
+          "id": {
+            "accuracy": 0.3333,
+            "solved": 20,
+            "total": 60,
+            "ce_loss": 0.7288,
+            "ponder_cost": 2.477,
+            "energy_drift": 0.08912,
+            "per_family_acc": {
+              "modular_ring": 0.3333
+            }
+          },
+          "ood": {
+            "accuracy": 0.4167,
+            "solved": 25,
+            "total": 60,
+            "ce_loss": 0.6835,
+            "ponder_cost": 2.48,
+            "energy_drift": 0.08093,
+            "per_family_acc": {
+              "modular_ring": 0.4167
+            }
+          },
+          "seconds": 30.32
+        },
+        {
+          "seed": 2026,
+          "params": 76580,
+          "train_ce": 0.7659,
+          "id": {
+            "accuracy": 0.3333,
+            "solved": 20,
+            "total": 60,
+            "ce_loss": 0.7291,
+            "ponder_cost": 2.487,
+            "energy_drift": 0.0248,
+            "per_family_acc": {
+              "modular_ring": 0.3333
+            }
+          },
+          "ood": {
+            "accuracy": 0.3167,
+            "solved": 19,
+            "total": 60,
+            "ce_loss": 0.7658,
+            "ponder_cost": 2.473,
+            "energy_drift": 0.02268,
+            "per_family_acc": {
+              "modular_ring": 0.3167
+            }
+          },
+          "seconds": 30.62
+        }
+      ]
+    }
   }
 }

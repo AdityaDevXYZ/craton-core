@@ -57,6 +57,30 @@ class MathWorld:
             metadata={"depth": depth},
         )
 
+    def generate_modular_chain(self, complexity: int = 2, modulus: int = 5) -> MathTask:
+        """Sequential modular arithmetic chain of length (complexity + 2) for OOD state-tracking."""
+        n_steps = max(2, min(14, complexity + 2))
+        vals = [self.rng.randint(0, modulus - 1) for _ in range(n_steps)]
+        ops = [self.rng.choice(["+", "-", "*"]) for _ in range(n_steps - 1)]
+        cur = vals[0]
+        expr = str(vals[0])
+        for op, v in zip(ops, vals[1:]):
+            if op == "+":
+                cur = (cur + v) % modulus
+            elif op == "-":
+                cur = (cur - v) % modulus
+            else:
+                cur = (cur * v) % modulus
+            expr = f"{expr} {op} {v}"
+        return MathTask(
+            family="modular_ring",
+            complexity=complexity,
+            prompt=f"Z{modulus} : {expr}",
+            target=str(cur),
+            verify_mode="modular",
+            metadata={"modulus": modulus, "chain_steps": n_steps},
+        )
+
     def generate_modular_ring(self, complexity: int = 2) -> MathTask:
         mod = self.rng.choice([7, 11, 13, 17, 19, 23] if complexity >= 2 else [5, 7, 11])
         terms = max(2, min(6, complexity + 1))

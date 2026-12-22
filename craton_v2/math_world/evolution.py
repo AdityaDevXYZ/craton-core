@@ -63,28 +63,38 @@ class GodelSelfUpdater:
         ce_losses = []
         ponders = []
         mdl_val = 0.0
+        device = next(model.parameters()).device
 
-        for task in tasks:
-            x, y = self.tokenizer.collate_batch([(task.prompt, task.target)])
+        for i in range(0, len(tasks), 32):
+            chunk = tasks[i : i + 32]
+            x, y = self.tokenizer.collate_batch([(t.prompt, t.target) for t in chunk])
+            x, y = x.to(device), y.to(device)
             out = model(x, y)
-            ce_losses.append(float(out["ce_loss"].item()))
-            ponders.append(float(out["ponder_cost"].item()))
+            ce_losses.append(float(out["ce_loss"].item()) * len(chunk))
+            ponders.append(float(out["ponder_cost"].item()) * len(chunk))
             if "mdl_penalty" in out:
                 mdl_val = float(out["mdl_penalty"].item())
 
-            prompt_ids = [self.tokenizer.bos_id] + self.tokenizer.encode(task.prompt) + [self.tokenizer.ans_id]
-            prompt_t = torch.tensor([prompt_ids], dtype=torch.long, device=x.device)
-            gen = model.generate(
-                prompt_t,
-                max_new_tokens=max_new_tokens,
-                temperature=0.0,
-                eos_token_id=self.tokenizer.eos_id,
-            )
-            pred_ids = gen[0, len(prompt_ids) :].tolist()
-            pred_text = self.tokenizer.decode(pred_ids, skip_special=True).strip()
-            ver = self.verifier.verify(pred_text, task.target, mode=task.verify_mode, metadata=task.metadata)
-            if ver.is_correct:
-                solved += 1
+        buckets: dict[int, list[tuple[MathTask, list[int]]]] = {}
+        for task in tasks:
+            p_ids = [self.tokenizer.bos_id] + self.tokenizer.encode(task.prompt) + [self.tokenizer.ans_id]
+            buckets.setdefault(len(p_ids), []).append((task, p_ids))
+
+        for p_len, items in buckets.items():
+            for j in range(0, len(items), 16):
+                sub = items[j : j + 16]
+                prompt_t = torch.tensor([p for _, p in sub], dtype=torch.long, device=device)
+                gen = model.generate(
+                    prompt_t,
+                    max_new_tokens=max_new_tokens,
+                    temperature=0.0,
+                    eos_token_id=self.tokenizer.eos_id,
+                )
+                for row_idx, (task, _) in enumerate(sub):
+                    pred_text = self.tokenizer.decode(gen[row_idx, p_len:].tolist(), skip_special=True).strip()
+                    ver = self.verifier.verify(pred_text, task.target, mode=task.verify_mode, metadata=task.metadata)
+                    if ver.is_correct:
+                        solved += 1
 
         model.train(was_training)
         n = max(1, len(tasks))
