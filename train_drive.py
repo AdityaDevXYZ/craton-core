@@ -13,7 +13,6 @@ def train_mega_brain():
     model = CratonTorchModel(d_model=1024, n_heads=16, n_layers=12).to(device)
     
     # Lower learning rate because massive models are highly sensitive during training
-    model = CratonTorchModel(d_model=1024, n_heads=16, n_layers=12).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4) 
     
     brain_path = '/content/drive/MyDrive/Craton_Knowledge/craton_megabrain.pth'
@@ -58,7 +57,7 @@ def train_mega_brain():
         
         optimizer.zero_grad(set_to_none=True)
         logits = model(X)
-        loss = F.cross_entropy(logits.view(-1, 100), Y.view(-1))
+        loss = F.cross_entropy(logits.view(-1, logits.size(-1)), Y.view(-1))
         loss.backward()
         optimizer.step()
         

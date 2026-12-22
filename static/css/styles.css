@@ -171,6 +171,28 @@ body {
     color: var(--accent);
 }
 
+.tab-panel {
+    display: none;
+    flex: 1;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.tab-panel.active {
+    display: flex;
+}
+
+.panel-scroll {
+    flex: 1;
+    padding: 30px;
+    overflow-y: auto;
+    font-family: 'Fira Code', monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    color: #d8f8ff;
+}
+
 .chat-history {
     flex: 1;
     padding: 30px;

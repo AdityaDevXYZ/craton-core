@@ -1,0 +1,27 @@
+[project]
+name = "craton-core"
+version = "0.2.0"
+description = "Craton v2: Non-Euclidean, Symplectic, Plastic-Memory, MDL Self-Play AI Research Core"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.3.0",
+    "numpy>=1.26.0",
+    "sympy>=1.12",
+    "flask>=3.0.0",
+    "tiktoken>=0.7.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+kaggle = [
+    "datasets>=2.19.0",
+    "transformers>=4.41.0",
+    "peft>=0.11.0",
+    "trl>=0.8.6",
+    "bitsandbytes>=0.43.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

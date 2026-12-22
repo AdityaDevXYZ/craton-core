@@ -48,22 +48,33 @@ def train_lora_kaggle():
         model = get_peft_model(model, lora_config)
         
         print("Downloading Conversational Datasets...")
-        ds_chat = load_dataset("OpenAssistant/oasst1", split="train[:10%]") # Grab a 10% slice
-        
-        def format_chat(x):
-            role = "<|USER|>" if x['role'] == 'prompter' else "<|ASSISTANT|>"
-            return {"text": f"{role}\n{x['text']}\n"}
-            
-        ds_chat = ds_chat.map(format_chat, remove_columns=ds_chat.column_names)
+        ds_chat_raw = load_dataset("OpenAssistant/oasst1", split="train[:10%]") # Grab a 10% slice
+        msg_by_id = {row["message_id"]: row for row in ds_chat_raw}
+        paired_texts = []
+        for row in ds_chat_raw:
+            if row["role"] == "assistant" and row["parent_id"] in msg_by_id:
+                parent = msg_by_id[row["parent_id"]]
+                paired_texts.append(
+                    f"<|USER|>\n{parent['text']}\n<|ASSISTANT|>\n{row['text']}\n"
+                )
+        from datasets import Dataset
+        if paired_texts:
+            ds_chat = Dataset.from_dict({"text": paired_texts})
+        else:
+            ds_chat = ds_chat_raw.map(
+                lambda x: {"text": f"{'<|USER|>' if x['role'] == 'prompter' else '<|ASSISTANT|>'}\n{x['text']}\n"},
+                remove_columns=ds_chat_raw.column_names,
+            )
         
         print("Downloading Deep Scientific Research Datasets...")
         # Grab a 5% slice of massive scientific papers
         ds_science = load_dataset("ccdv/arxiv-summarization", split="train[:5%]")
         
         def format_science(x):
-            # Truncate the massive article to ~2000 chars to fit inside context window
-            article_snippet = x['article'][:2000] + "..."
-            prompt = f"<|USER|>\nSummarize the following scientific research:\n{article_snippet}\n<|ASSISTANT|>\n{x['abstract']}\n"
+            # Keep prompt compact so the target abstract fits inside max_length=512
+            article_snippet = x['article'][:900] + "..."
+            abstract_snippet = x['abstract'][:900]
+            prompt = f"<|USER|>\nSummarize the following scientific research:\n{article_snippet}\n<|ASSISTANT|>\n{abstract_snippet}\n"
             return {"text": prompt}
             
         ds_science = ds_science.map(format_science, remove_columns=ds_science.column_names)
@@ -93,6 +104,7 @@ def train_lora_kaggle():
         trainer = SFTTrainer(
             model=model,
             train_dataset=dataset,
+            processing_class=tokenizer,
             args=training_args,
         )
         

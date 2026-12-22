@@ -1,0 +1,304 @@
+{
+  "ablation_shootout": [
+    {
+      "model": "VanillaTransformer (Matched)",
+      "params": 73048,
+      "train_ce": 1.1644,
+      "id": {
+        "accuracy": 0.0781,
+        "solved": 5,
+        "total": 64,
+        "ce_loss": 1.8851,
+        "ponder_cost": 2.0,
+        "energy_drift": 0.0
+      },
+      "ood": {
+        "accuracy": 0.0469,
+        "solved": 3,
+        "total": 64,
+        "ce_loss": 3.1379,
+        "ponder_cost": 2.0,
+        "energy_drift": 0.0
+      },
+      "seconds": 3.57
+    },
+    {
+      "model": "Hyperbolic+Symplectic",
+      "params": 25214,
+      "train_ce": 1.4431,
+      "id": {
+        "accuracy": 0.0,
+        "solved": 0,
+        "total": 64,
+        "ce_loss": 1.8378,
+        "ponder_cost": 1.328,
+        "energy_drift": 0.041
+      },
+      "ood": {
+        "accuracy": 0.0781,
+        "solved": 5,
+        "total": 64,
+        "ce_loss": 3.0808,
+        "ponder_cost": 1.423,
+        "energy_drift": 0.04165
+      },
+      "seconds": 11.2
+    },
+    {
+      "model": "FastWeights+VSA+Tropical",
+      "params": 93258,
+      "train_ce": 1.2039,
+      "id": {
+        "accuracy": 0.0156,
+        "solved": 1,
+        "total": 64,
+        "ce_loss": 1.8859,
+        "ponder_cost": 1.0,
+        "energy_drift": 0.0
+      },
+      "ood": {
+        "accuracy": 0.0312,
+        "solved": 2,
+        "total": 64,
+        "ce_loss": 3.2656,
+        "ponder_cost": 1.0,
+        "energy_drift": 0.0
+      },
+      "seconds": 27.59
+    },
+    {
+      "model": "CratonV2 Full (All Combined)",
+      "params": 80392,
+      "train_ce": 1.4118,
+      "id": {
+        "accuracy": 0.0625,
+        "solved": 4,
+        "total": 64,
+        "ce_loss": 1.8004,
+        "ponder_cost": 1.0,
+        "energy_drift": 1.3931
+      },
+      "ood": {
+        "accuracy": 0.0156,
+        "solved": 1,
+        "total": 64,
+        "ce_loss": 3.371,
+        "ponder_cost": 1.0,
+        "energy_drift": 1.56594
+      },
+      "seconds": 38.81
+    }
+  ],
+  "continual_ewc": {
+    "domain_a_before": {
+      "accuracy": 0.15,
+      "solved": 3,
+      "total": 20,
+      "ce_loss": 1.0617,
+      "ponder_cost": 2.0,
+      "energy_drift": 1.96662
+    },
+    "no_ewc": {
+      "domain_a": {
+        "accuracy": 0.0,
+        "solved": 0,
+        "total": 20,
+        "ce_loss": 2.0416,
+        "ponder_cost": 2.0,
+        "energy_drift": 1.96382
+      },
+      "domain_b": {
+        "accuracy": 0.05,
+        "solved": 1,
+        "total": 20,
+        "ce_loss": 1.3149,
+        "ponder_cost": 2.0,
+        "energy_drift": 2.38523
+      }
+    },
+    "with_ewc": {
+      "domain_a": {
+        "accuracy": 0.15,
+        "solved": 3,
+        "total": 20,
+        "ce_loss": 1.4138,
+        "ponder_cost": 1.0,
+        "energy_drift": 3.19201
+      },
+      "domain_b": {
+        "accuracy": 0.0,
+        "solved": 0,
+        "total": 20,
+        "ce_loss": 1.8811,
+        "ponder_cost": 1.0,
+        "energy_drift": 3.17927
+      }
+    }
+  },
+  "open_ended_self_play": {
+    "generations": [
+      {
+        "generation": 1,
+        "promoted": true,
+        "heldout_acc": 0.0833,
+        "heldout_ce": 3.5277,
+        "ponder_cost": 2.0,
+        "sleep": {
+          "total_episodes": 16,
+          "new_lemmas": [
+            "LEMMA_0",
+            "LEMMA_1",
+            "LEMMA_2",
+            "LEMMA_3"
+          ],
+          "total_lemmas": 4,
+          "total_mdl_savings_bits": 92.0
+        }
+      },
+      {
+        "generation": 2,
+        "promoted": true,
+        "heldout_acc": 0.0833,
+        "heldout_ce": 2.8131,
+        "ponder_cost": 1.0,
+        "sleep": {
+          "total_episodes": 26,
+          "new_lemmas": [
+            "LEMMA_4"
+          ],
+          "total_lemmas": 5,
+          "total_mdl_savings_bits": 94.0
+        }
+      },
+      {
+        "generation": 3,
+        "promoted": false,
+        "heldout_acc": 0.0,
+        "heldout_ce": 3.3909,
+        "ponder_cost": 1.0,
+        "sleep": {
+          "total_episodes": 36,
+          "new_lemmas": [
+            "LEMMA_5",
+            "LEMMA_6",
+            "LEMMA_7",
+            "LEMMA_8"
+          ],
+          "total_lemmas": 9,
+          "total_mdl_savings_bits": 162.0
+        }
+      },
+      {
+        "generation": 4,
+        "promoted": true,
+        "heldout_acc": 0.0833,
+        "heldout_ce": 2.9738,
+        "ponder_cost": 1.0,
+        "sleep": {
+          "total_episodes": 43,
+          "new_lemmas": [
+            "LEMMA_9",
+            "LEMMA_10",
+            "LEMMA_11"
+          ],
+          "total_lemmas": 12,
+          "total_mdl_savings_bits": 194.0
+        }
+      }
+    ],
+    "curriculum_summary": {
+      "arith_tree": {
+        "total_attempts": 7,
+        "mean_solve_ema": 0.234,
+        "mean_progress": 0.8587
+      },
+      "modular_ring": {
+        "total_attempts": 8,
+        "mean_solve_ema": 0.198,
+        "mean_progress": 1.3834
+      },
+      "linear_eq": {
+        "total_attempts": 13,
+        "mean_solve_ema": 0.216,
+        "mean_progress": 1.7559
+      },
+      "symbolic_calc": {
+        "total_attempts": 12,
+        "mean_solve_ema": 0.091,
+        "mean_progress": 0.689
+      },
+      "tropical_dp": {
+        "total_attempts": 10,
+        "mean_solve_ema": 0.178,
+        "mean_progress": 1.4269
+      },
+      "custom_game": {
+        "total_attempts": 14,
+        "mean_solve_ema": 0.268,
+        "mean_progress": 1.299
+      }
+    },
+    "learned_lemmas": [
+      {
+        "name": "LEMMA_0",
+        "pattern": "(u0 ^ c0)",
+        "occurrences": 6,
+        "mdl_savings_bits": 20.0
+      },
+      {
+        "name": "LEMMA_1",
+        "pattern": "(c0 * (u0 ^ c1))",
+        "occurrences": 4,
+        "mdl_savings_bits": 32.0
+      },
+      {
+        "name": "LEMMA_2",
+        "pattern": "(((-c0) * (u0 ^ c1)) - (c2 * (u0 ^ c3)))",
+        "occurrences": 2,
+        "mdl_savings_bits": 32.0
+      },
+      {
+        "name": "LEMMA_3",
+        "pattern": "((-c0) * (u0 ^ c1))",
+        "occurrences": 2,
+        "mdl_savings_bits": 8.0
+      },
+      {
+        "name": "LEMMA_4",
+        "pattern": "(c0 * u0)",
+        "occurrences": 3,
+        "mdl_savings_bits": 2.0
+      },
+      {
+        "name": "LEMMA_5",
+        "pattern": "(c0 * c1)",
+        "occurrences": 3,
+        "mdl_savings_bits": 2.0
+      },
+      {
+        "name": "LEMMA_6",
+        "pattern": "(c0 - (-c1))",
+        "occurrences": 3,
+        "mdl_savings_bits": 10.0
+      },
+      {
+        "name": "LEMMA_7",
+        "pattern": "((((-c0) * (u0 ^ c1)) - (c2 * u0)) - c3)",
+        "occurrences": 2,
+        "mdl_savings_bits": 32.0
+      },
+      {
+        "name": "LEMMA_8",
+        "pattern": "(((-c0) * (u0 ^ c1)) - (c2 * u0))",
+        "occurrences": 2,
+        "mdl_savings_bits": 24.0
+      },
+      {
+        "name": "LEMMA_9",
+        "pattern": "(c0 * (-c1))",
+        "occurrences": 4,
+        "mdl_savings_bits": 20.0
+      }
+    ]
+  }
+}

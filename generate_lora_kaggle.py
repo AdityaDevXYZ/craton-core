@@ -49,7 +49,13 @@ def generate_lora_kaggle():
     inputs = tokenizer(prompt, return_tensors="pt").to("cuda")
     
     with torch.no_grad():
-        outputs = model.generate(**inputs, max_new_tokens=300, temperature=0.7)
+        outputs = model.generate(
+            **inputs,
+            max_new_tokens=300,
+            do_sample=True,
+            temperature=0.7,
+            pad_token_id=tokenizer.eos_token_id,
+        )
         
     generated_text = tokenizer.decode(outputs[0], skip_special_tokens=True)
     
