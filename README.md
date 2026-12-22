@@ -43,3 +43,6 @@ python craton_server.py
 
 ## Cloud GPU Scaling (Kaggle)
 Run `train_craton_v2_kaggle.py` on Kaggle T4/P100 GPUs to scale the Craton v2 Math-Physics Core (`d_model=256`, `n_layers=6`, `symplectic_steps=6`) with full Gödel checkpoint promotion.
+
+## Roadmap
+See [ROADMAP.md](ROADMAP.md) for the complete 6-phase engineering plan—from Phase 1 core calibration and length-invariance fixes to GPU scaling, Multi-World expansion, CI/CD hardening, and `v1.0.0` public release.
