@@ -1,5 +1,5 @@
 {
-  "phase": "Phase 1 Complete",
+  "phase": "Phase 2 Complete",
   "ablation_shootout": {
     "seeds": [
       42,
@@ -1599,5 +1599,357 @@
         }
       ]
     }
+  },
+  "phase2_closed_loop": {
+    "seeds": [
+      42,
+      137,
+      2026
+    ],
+    "summary": [
+      {
+        "arm": "Sleep OFF (Tiers 1-2 Static)",
+        "tiers35_acc": {
+          "mean": 0.1313,
+          "std": 0.0378
+        },
+        "step_reward": {
+          "mean": 0.1313,
+          "std": 0.0378
+        },
+        "tier3_acc": {
+          "mean": 0.0909,
+          "std": 0.0
+        },
+        "tier4_acc": {
+          "mean": 0.0909,
+          "std": 0.0742
+        },
+        "tier5_acc": {
+          "mean": 0.2121,
+          "std": 0.0857
+        },
+        "modular_ring_acc": {
+          "mean": 0.2889,
+          "std": 0.0831
+        },
+        "mean_seconds": 24.61
+      },
+      {
+        "arm": "Sleep OFF (Equal Frontier Direct)",
+        "tiers35_acc": {
+          "mean": 0.2121,
+          "std": 0.0742
+        },
+        "step_reward": {
+          "mean": 0.2121,
+          "std": 0.0742
+        },
+        "tier3_acc": {
+          "mean": 0.1515,
+          "std": 0.1134
+        },
+        "tier4_acc": {
+          "mean": 0.2424,
+          "std": 0.0429
+        },
+        "tier5_acc": {
+          "mean": 0.2424,
+          "std": 0.0857
+        },
+        "modular_ring_acc": {
+          "mean": 0.2222,
+          "std": 0.1133
+        },
+        "mean_seconds": 47.88
+      },
+      {
+        "arm": "Sleep ON (Closed-Loop Phase 2)",
+        "tiers35_acc": {
+          "mean": 0.2222,
+          "std": 0.0623
+        },
+        "step_reward": {
+          "mean": 0.2449,
+          "std": 0.061
+        },
+        "tier3_acc": {
+          "mean": 0.1818,
+          "std": 0.0742
+        },
+        "tier4_acc": {
+          "mean": 0.1515,
+          "std": 0.0429
+        },
+        "tier5_acc": {
+          "mean": 0.3333,
+          "std": 0.0857
+        },
+        "modular_ring_acc": {
+          "mean": 0.2444,
+          "std": 0.0628
+        },
+        "mean_seconds": 98.54
+      }
+    ],
+    "per_seed": {
+      "Sleep OFF (Tiers 1-2 Static)": [
+        {
+          "seed": 42,
+          "accuracy": 0.1212,
+          "mean_step_reward": 0.1212,
+          "solved": 4,
+          "total": 33,
+          "per_family_acc": {
+            "modular_ring": 0.2667,
+            "tropical_dp": 0.0,
+            "custom_game": 0.0
+          },
+          "per_tier_acc": {
+            "3": 0.0909,
+            "4": 0.0,
+            "5": 0.2727
+          },
+          "macro_conditioned_prompts": 0,
+          "vsa_ctx_prompts": 0,
+          "seconds": 27.81
+        },
+        {
+          "seed": 137,
+          "accuracy": 0.0909,
+          "mean_step_reward": 0.0909,
+          "solved": 3,
+          "total": 33,
+          "per_family_acc": {
+            "modular_ring": 0.2,
+            "tropical_dp": 0.0,
+            "custom_game": 0.0
+          },
+          "per_tier_acc": {
+            "3": 0.0909,
+            "4": 0.0909,
+            "5": 0.0909
+          },
+          "macro_conditioned_prompts": 0,
+          "vsa_ctx_prompts": 0,
+          "seconds": 23.25
+        },
+        {
+          "seed": 2026,
+          "accuracy": 0.1818,
+          "mean_step_reward": 0.1818,
+          "solved": 6,
+          "total": 33,
+          "per_family_acc": {
+            "modular_ring": 0.4,
+            "tropical_dp": 0.0,
+            "custom_game": 0.0
+          },
+          "per_tier_acc": {
+            "3": 0.0909,
+            "4": 0.1818,
+            "5": 0.2727
+          },
+          "macro_conditioned_prompts": 0,
+          "vsa_ctx_prompts": 0,
+          "seconds": 22.76
+        }
+      ],
+      "Sleep OFF (Equal Frontier Direct)": [
+        {
+          "seed": 42,
+          "accuracy": 0.303,
+          "mean_step_reward": 0.303,
+          "solved": 10,
+          "total": 33,
+          "per_family_acc": {
+            "modular_ring": 0.3333,
+            "tropical_dp": 0.0,
+            "custom_game": 0.5556
+          },
+          "per_tier_acc": {
+            "3": 0.2727,
+            "4": 0.2727,
+            "5": 0.3636
+          },
+          "macro_conditioned_prompts": 0,
+          "vsa_ctx_prompts": 0,
+          "seconds": 49.28
+        },
+        {
+          "seed": 137,
+          "accuracy": 0.1212,
+          "mean_step_reward": 0.1212,
+          "solved": 4,
+          "total": 33,
+          "per_family_acc": {
+            "modular_ring": 0.0667,
+            "tropical_dp": 0.1111,
+            "custom_game": 0.2222
+          },
+          "per_tier_acc": {
+            "3": 0.0,
+            "4": 0.1818,
+            "5": 0.1818
+          },
+          "macro_conditioned_prompts": 0,
+          "vsa_ctx_prompts": 0,
+          "seconds": 48.15
+        },
+        {
+          "seed": 2026,
+          "accuracy": 0.2121,
+          "mean_step_reward": 0.2121,
+          "solved": 7,
+          "total": 33,
+          "per_family_acc": {
+            "modular_ring": 0.2667,
+            "tropical_dp": 0.0,
+            "custom_game": 0.3333
+          },
+          "per_tier_acc": {
+            "3": 0.1818,
+            "4": 0.2727,
+            "5": 0.1818
+          },
+          "macro_conditioned_prompts": 0,
+          "vsa_ctx_prompts": 0,
+          "seconds": 46.2
+        }
+      ],
+      "Sleep ON (Closed-Loop Phase 2)": [
+        {
+          "seed": 42,
+          "accuracy": 0.303,
+          "mean_step_reward": 0.3308,
+          "solved": 10,
+          "total": 33,
+          "per_family_acc": {
+            "modular_ring": 0.3333,
+            "tropical_dp": 0.0,
+            "custom_game": 0.5556
+          },
+          "per_tier_acc": {
+            "3": 0.2727,
+            "4": 0.1818,
+            "5": 0.4545
+          },
+          "macro_conditioned_prompts": 3,
+          "vsa_ctx_prompts": 7,
+          "promoted": true,
+          "seconds": 101.29
+        },
+        {
+          "seed": 137,
+          "accuracy": 0.2121,
+          "mean_step_reward": 0.1944,
+          "solved": 7,
+          "total": 33,
+          "per_family_acc": {
+            "modular_ring": 0.2,
+            "tropical_dp": 0.2222,
+            "custom_game": 0.2222
+          },
+          "per_tier_acc": {
+            "3": 0.1818,
+            "4": 0.1818,
+            "5": 0.2727
+          },
+          "macro_conditioned_prompts": 5,
+          "vsa_ctx_prompts": 3,
+          "promoted": true,
+          "seconds": 96.15
+        },
+        {
+          "seed": 2026,
+          "accuracy": 0.1515,
+          "mean_step_reward": 0.2096,
+          "solved": 5,
+          "total": 33,
+          "per_family_acc": {
+            "modular_ring": 0.2,
+            "tropical_dp": 0.0,
+            "custom_game": 0.2222
+          },
+          "per_tier_acc": {
+            "3": 0.0909,
+            "4": 0.0909,
+            "5": 0.2727
+          },
+          "macro_conditioned_prompts": 5,
+          "vsa_ctx_prompts": 3,
+          "promoted": true,
+          "seconds": 98.19
+        }
+      ]
+    },
+    "sleep_telemetry": [
+      {
+        "seed": 42,
+        "total_episodes": 480,
+        "new_lemmas": [
+          "LEMMA_12",
+          "LEMMA_13",
+          "LEMMA_14",
+          "LEMMA_15",
+          "LEMMA_16",
+          "LEMMA_17",
+          "LEMMA_18",
+          "LEMMA_19",
+          "LEMMA_20",
+          "LEMMA_21",
+          "LEMMA_22",
+          "LEMMA_23"
+        ],
+        "total_lemmas": 24,
+        "total_mdl_savings_bits": 16196.0,
+        "promoted": true,
+        "macro_compressed_eval_count": 3
+      },
+      {
+        "seed": 137,
+        "total_episodes": 480,
+        "new_lemmas": [
+          "LEMMA_12",
+          "LEMMA_13",
+          "LEMMA_14",
+          "LEMMA_15",
+          "LEMMA_16",
+          "LEMMA_17",
+          "LEMMA_18",
+          "LEMMA_19",
+          "LEMMA_20",
+          "LEMMA_21",
+          "LEMMA_22",
+          "LEMMA_23"
+        ],
+        "total_lemmas": 24,
+        "total_mdl_savings_bits": 16152.0,
+        "promoted": true,
+        "macro_compressed_eval_count": 5
+      },
+      {
+        "seed": 2026,
+        "total_episodes": 480,
+        "new_lemmas": [
+          "LEMMA_12",
+          "LEMMA_13",
+          "LEMMA_14",
+          "LEMMA_15",
+          "LEMMA_16",
+          "LEMMA_17",
+          "LEMMA_18",
+          "LEMMA_19",
+          "LEMMA_20",
+          "LEMMA_21",
+          "LEMMA_22",
+          "LEMMA_23"
+        ],
+        "total_lemmas": 24,
+        "total_mdl_savings_bits": 16284.0,
+        "promoted": true,
+        "macro_compressed_eval_count": 5
+      }
+    ]
   }
 }

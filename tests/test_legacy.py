@@ -31,11 +31,32 @@ def test_craton_server_api_routes():
     data = r_status.get_json()
     assert data["parameters"] > 0
     assert len(data["pillars"]) == 8
+    assert "laws_proven" in data
 
     r_verify = client.post("/api/chat", json={"message": "/verify (x + 2)^2 == x^2 + 4*x + 4"})
     assert r_verify.status_code == 200
     assert "Equivalent: True" in r_verify.get_json()["response"]
 
+    r_steps = client.post(
+        "/api/chat",
+        json={"message": "/steps EVAL (3 + 4) * 2 || STEP 1: 7 * 2 -> ANS: 14 == 14"},
+    )
+    assert r_steps.status_code == 200
+    assert "Step Reward: 1.0" in r_steps.get_json()["response"]
+
+    r_conj = client.post("/api/chat", json={"message": "/conjecture 0 1 1 2"})
+    assert r_conj.status_code == 200
+    conj_text = r_conj.get_json()["response"]
+    assert "COMMUTATIVE" in conj_text and "PROVEN" in conj_text
+
     r_challenge = client.post("/api/chat", json={"message": "/challenge custom_game 2"})
     assert r_challenge.status_code == 200
     assert "MATH WORLD CHALLENGE: custom_game" in r_challenge.get_json()["response"]
+
+    r_evolve = client.post("/api/chat", json={"message": "/evolve 5"})
+    assert r_evolve.status_code == 200
+    assert "SELF-PLAY PULSE COMPLETE" in r_evolve.get_json()["response"]
+
+    r_help = client.post("/api/chat", json={"message": "/help"})
+    assert r_help.status_code == 200
+    assert "/conjecture" in r_help.get_json()["response"] and "/steps" in r_help.get_json()["response"]

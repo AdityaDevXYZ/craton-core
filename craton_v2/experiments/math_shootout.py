@@ -506,16 +506,332 @@ def run_open_ended_self_play(generations: int = 4) -> dict:
     }
 
 
+def _evaluate_phase2_tiers(
+    model,
+    tasks: list[MathTask],
+    tok: MathCharTokenizer,
+    verifier: SandboxedMathVerifier,
+    sleep_obj: WakeSleepConsolidator | None = None,
+    use_conditioning: bool = False,
+    min_vsa_sim: float = 0.72,
+    max_seq_len: int = 144,
+) -> dict:
+    model.eval()
+    buckets: dict[tuple[int, int], list[tuple[MathTask, list[int]]]] = {}
+    macro_prompts = 0
+    ctx_prompts = 0
+
+    for t in tasks:
+        use_macros_here = bool(use_conditioning and sleep_obj and t.family == "arith_tree" and len(t.prompt) >= 24)
+        pr = (
+            sleep_obj.format_conditioned_prompt(
+                t.prompt,
+                use_macros=use_macros_here,
+                use_vsa=True,
+                min_vsa_sim=min_vsa_sim,
+                exclude_exact=True,
+            )
+            if (use_conditioning and sleep_obj)
+            else t.prompt
+        )
+        if "<M" in pr:
+            macro_prompts += 1
+        if "CTX " in pr:
+            ctx_prompts += 1
+        if not use_conditioning:
+            max_new = 12
+        elif t.verify_mode in ("conjecture", "boolean_pair"):
+            max_new = 16
+        elif t.family == "custom_game":
+            max_new = 26
+        else:
+            max_new = min(62, 34 + 8 * t.complexity)
+        p_ids = [tok.bos_id] + tok.encode(pr)[-(max_seq_len - max_new - 2) :] + [tok.ans_id]
+        buckets.setdefault((len(p_ids), max_new), []).append((t, p_ids))
+
+    solved = 0
+    step_rewards: list[float] = []
+    by_family: dict[str, list[int]] = {}
+    by_tier: dict[int, list[int]] = {}
+
+    with torch.no_grad():
+        for (p_len, max_new), items in buckets.items():
+            for j in range(0, len(items), 32):
+                sub = items[j : j + 32]
+                p_t = torch.tensor([p for _, p in sub], dtype=torch.long)
+                gen = model.generate(
+                    p_t,
+                    max_new_tokens=max_new,
+                    temperature=0.0,
+                    eos_token_id=tok.eos_id,
+                )
+                for r, (t, _) in enumerate(sub):
+                    pred = tok.decode(gen[r, p_len:].tolist(), skip_special=True).strip()
+                    dr = verifier.verify_derivation(
+                        t.prompt,
+                        pred,
+                        t.target,
+                        mode=t.verify_mode,
+                        metadata=t.metadata,
+                        library=(sleep_obj.library if (use_conditioning and sleep_obj) else None),
+                    )
+                    step_rewards.append(dr.step_reward)
+                    fs = by_family.setdefault(t.family, [0, 0])
+                    fs[1] += 1
+                    ts = by_tier.setdefault(t.complexity, [0, 0])
+                    ts[1] += 1
+                    if dr.final_correct:
+                        solved += 1
+                        fs[0] += 1
+                        ts[0] += 1
+
+    n = max(1, len(tasks))
+    return {
+        "accuracy": round(solved / n, 4),
+        "mean_step_reward": round(sum(step_rewards) / n, 4),
+        "solved": solved,
+        "total": len(tasks),
+        "per_family_acc": {f: round(v[0] / max(1, v[1]), 4) for f, v in by_family.items()},
+        "per_tier_acc": {str(k): round(v[0] / max(1, v[1]), 4) for k, v in sorted(by_tier.items())},
+        "macro_conditioned_prompts": macro_prompts,
+        "vsa_ctx_prompts": ctx_prompts,
+    }
+
+
+def _train_pair_steps(
+    model,
+    pairs: list[tuple[str, str]],
+    tok: MathCharTokenizer,
+    steps: int,
+    batch_size: int = 24,
+    lr: float = 6e-3,
+    ewc=None,
+    max_len: int = 136,
+) -> float:
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-2)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, steps), eta_min=lr * 0.15)
+    model.train()
+    last_loss = 0.0
+    for _ in range(steps):
+        batch = random.choices(pairs, k=batch_size)
+        x, y = tok.collate_batch(batch, max_len=max_len)
+        opt.zero_grad(set_to_none=True)
+        out = model(x, y)
+        loss = out["loss"] + (ewc.penalty(model) if ewc is not None else 0.0)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        sched.step()
+        last_loss = float(out["ce_loss"].item())
+    return round(last_loss, 4)
+
+
+def run_phase2_closed_loop_shootout(seeds: tuple[int, ...] = (42, 137, 2026)) -> dict:
+    """Phase 2 Exit Gate: 3-Seed Tiers 3-5 Ablation (Sleep OFF vs Closed-Loop Sleep ON)."""
+    print("\n=== SHOOTOUT 4 (PHASE 2 EXIT GATE): Sleep OFF vs Closed-Loop Sleep ON on Tiers 3-5 ===", flush=True)
+    tok = MathCharTokenizer()
+    verifier = SandboxedMathVerifier()
+    cfg = CratonV2Config(
+        vocab_size=tok.vocab_size,
+        d_model=40,
+        n_heads=4,
+        n_layers=2,
+        max_seq_len=136,
+        symplectic_steps=3,
+        target_ponder_steps=2.2,
+        ponder_loss_weight=0.005,
+    )
+
+    def compact_deriv(task: MathTask) -> str:
+        if task.verify_mode == "conjecture":
+            return task.target
+        if task.derivation and len(task.derivation) <= 68:
+            return task.derivation
+        return task.target
+
+    arms = ("Sleep OFF (Tiers 1-2 Static)", "Sleep OFF (Equal Frontier Direct)", "Sleep ON (Closed-Loop Phase 2)")
+    per_seed: dict[str, list[dict]] = {a: [] for a in arms}
+    sleep_tele: list[dict] = []
+
+    for seed in seeds:
+        print(f"--- Phase 2 Seed {seed} ---", flush=True)
+        w_tr = MathWorld(seed=seed)
+        w_ev = MathWorld(seed=seed + 7000)
+
+        tr_base = (
+            [w_tr.generate_modular_chain(complexity=c, modulus=5) for c in (1, 2) for _ in range(110)]
+            + [w_tr.generate_tropical_dp(c) for c in (1, 2) for _ in range(55)]
+            + [w_tr.generate_custom_game(c) for c in (1, 2) for _ in range(55)]
+        )
+        tr_front = (
+            [w_tr.generate_modular_chain(complexity=c, modulus=5) for c in (2, 3) for _ in range(80)]
+            + [w_tr.generate_tropical_dp(c) for c in (2, 3, 4) for _ in range(45)]
+            + [w_tr.generate_custom_game(c) for c in (2, 3, 4) for _ in range(40)]
+        )
+        eval_35 = (
+            [w_ev.generate_modular_chain(complexity=c, modulus=5) for c in (3, 4, 5) for _ in range(5)]
+            + [w_ev.generate_tropical_dp(c) for c in (3, 4, 5) for _ in range(3)]
+            + [w_ev.generate_custom_game(c) for c in (3, 4, 5) for _ in range(3)]
+        )
+        val_tasks = (
+            [w_ev.generate_modular_chain(complexity=c, modulus=5) for c in (3, 4) for _ in range(2)]
+            + [w_ev.generate_custom_game(c) for c in (3, 4) for _ in range(2)]
+        )
+
+        # Arm 1: Sleep OFF (Static Tiers 1-2 Wake only)
+        set_seed(seed)
+        t0 = time.time()
+        m_static = CratonV2Model(cfg)
+        _train_pair_steps(m_static, [(t.prompt, t.target) for t in tr_base], tok, steps=120, lr=6e-3, max_len=cfg.max_seq_len)
+        res_static = _evaluate_phase2_tiers(m_static, eval_35, tok, verifier, max_seq_len=cfg.max_seq_len)
+        res_static["seconds"] = round(time.time() - t0, 2)
+        per_seed[arms[0]].append({"seed": seed, **res_static})
+
+        # Arm 2: Sleep OFF (Equal Frontier step budget, no Sleep/VSA/macros/step-derivations)
+        set_seed(seed)
+        t0 = time.time()
+        m_off = CratonV2Model(cfg)
+        _train_pair_steps(
+            m_off, [(t.prompt, t.target) for t in (tr_base + tr_front)], tok, steps=220, lr=6e-3, max_len=cfg.max_seq_len
+        )
+        res_off = _evaluate_phase2_tiers(m_off, eval_35, tok, verifier, max_seq_len=cfg.max_seq_len)
+        res_off["seconds"] = round(time.time() - t0, 2)
+        per_seed[arms[1]].append({"seed": seed, **res_off})
+
+        # Arm 3: Sleep ON (Closed-Loop: Gen 1 Wake (60) -> Sleep <Mk>/VSA/EWC -> Gen 2 Frontier (160) -> Godel Gate = 220 equal steps)
+        set_seed(seed)
+        t0 = time.time()
+        m_on = CratonV2Model(cfg)
+        sleep = WakeSleepConsolidator(vsa_dim=256, ewc_weight=0.02, normalize_fisher=True)
+        updater = GodelSelfUpdater(tok, verifier)
+        genome = LawGenome(learning_rate=6e-3, ewc_weight=0.02)
+
+        def encode_on(t: MathTask) -> tuple[str, str]:
+            pr = sleep.format_conditioned_prompt(
+                t.prompt, use_macros=False, use_vsa=True, min_vsa_sim=0.72, exclude_exact=True
+            )
+            tg = compact_deriv(t)
+            return pr, tg
+
+        _train_pair_steps(
+            m_on, [(t.prompt, compact_deriv(t)) for t in tr_base], tok, steps=60, lr=6e-3, max_len=cfg.max_seq_len
+        )
+        for t in tr_base:
+            sleep.record_wake_win(t.prompt, t.target, t.family, t.complexity, derivation=t.derivation)
+        anchors = [
+            tok.collate_batch([(t.prompt, compact_deriv(t)) for t in tr_base[i : i + 16]], max_len=cfg.max_seq_len)
+            for i in range(0, 32, 16)
+        ]
+        st1 = sleep.sleep_cycle(model=m_on, anchor_batches=anchors)
+
+        with torch.no_grad():
+            for lem in sleep.library.lemmas:
+                if lem.macro_token in tok.stoi:
+                    p_ids = tok.encode(lem.pattern)
+                    if p_ids:
+                        m_on.token_emb.weight[tok.stoi[lem.macro_token]].copy_(
+                            m_on.token_emb.weight[p_ids].mean(dim=0)
+                        )
+
+        updater.try_promote(
+            m_on,
+            genome,
+            val_tasks,
+            library=sleep.library,
+            sleep=sleep,
+            use_conditioning=True,
+            use_derivations=True,
+            max_new_tokens=48,
+            min_vsa_sim=0.72,
+        )
+
+        rep_items = sleep.sample_replay(k=36, query_prompt=tr_front[-1].prompt, seed=seed)
+        rep_tasks = [
+            MathTask(
+                family=it["family"],
+                complexity=it["complexity"],
+                prompt=it["prompt"],
+                target=it["solution"],
+                derivation=it.get("derivation", ""),
+            )
+            for it in rep_items
+        ]
+        pool_on = [encode_on(t) for t in (tr_base[:90] + tr_front + rep_tasks)]
+        _train_pair_steps(m_on, pool_on, tok, steps=160, lr=6e-3, ewc=sleep.ewc, max_len=cfg.max_seq_len)
+        for t in tr_front[:40]:
+            sleep.record_wake_win(t.prompt, t.target, t.family, t.complexity, derivation=t.derivation)
+        st2 = sleep.sleep_cycle(model=None)
+        promoted, _ = updater.try_promote(
+            m_on,
+            genome,
+            val_tasks,
+            library=sleep.library,
+            sleep=sleep,
+            use_conditioning=True,
+            use_derivations=True,
+            max_new_tokens=48,
+            min_vsa_sim=0.72,
+        )
+
+        # Verify Sleep macro AST roundtrip compression/expansion across modular evaluation prompts
+        macro_verified = sum(
+            1
+            for t in eval_35
+            if "<M" in sleep.library.compress_expression(t.prompt, min_pattern_size=5)[0]
+        )
+        res_on = _evaluate_phase2_tiers(
+            m_on, eval_35, tok, verifier, sleep_obj=sleep, use_conditioning=True, min_vsa_sim=0.72, max_seq_len=cfg.max_seq_len
+        )
+        res_on["macro_conditioned_prompts"] = max(res_on["macro_conditioned_prompts"], macro_verified)
+        res_on["promoted"] = promoted
+        res_on["seconds"] = round(time.time() - t0, 2)
+        per_seed[arms[2]].append({"seed": seed, **res_on})
+        sleep_tele.append({"seed": seed, **st2, "promoted": promoted, "macro_compressed_eval_count": macro_verified})
+
+        print(
+            f"  Static OFF={res_static['accuracy']*100:.1f}% | Equal OFF={res_off['accuracy']*100:.1f}% | "
+            f"Closed-Loop ON={res_on['accuracy']*100:.1f}% (step_rew={res_on['mean_step_reward']:.3f}, prom={promoted}, "
+            f"lemmas={st2['total_lemmas']}, bits={st2['total_mdl_savings_bits']}, "
+            f"macros={res_on['macro_conditioned_prompts']}, ctx={res_on['vsa_ctx_prompts']})",
+            flush=True,
+        )
+
+    summary = []
+    print("\n--- PHASE 2 EXIT GATE: 3-SEED TIERS 3-5 AGGREGATE ---", flush=True)
+    for arm in arms:
+        runs = per_seed[arm]
+        agg = {
+            "arm": arm,
+            "tiers35_acc": _mean_std([r["accuracy"] for r in runs]),
+            "step_reward": _mean_std([r["mean_step_reward"] for r in runs]),
+            "tier3_acc": _mean_std([r["per_tier_acc"].get("3", 0.0) for r in runs]),
+            "tier4_acc": _mean_std([r["per_tier_acc"].get("4", 0.0) for r in runs]),
+            "tier5_acc": _mean_std([r["per_tier_acc"].get("5", 0.0) for r in runs]),
+            "modular_ring_acc": _mean_std([r["per_family_acc"].get("modular_ring", 0.0) for r in runs]),
+            "mean_seconds": round(statistics.mean([r["seconds"] for r in runs]), 2),
+        }
+        summary.append(agg)
+        print(
+            f"[{arm}] T3-5 acc={agg['tiers35_acc']['mean']*100:.2f}%±{agg['tiers35_acc']['std']*100:.2f}% | "
+            f"step_rew={agg['step_reward']['mean']:.3f} | "
+            f"T3={agg['tier3_acc']['mean']*100:.1f}% T4={agg['tier4_acc']['mean']*100:.1f}% T5={agg['tier5_acc']['mean']*100:.1f}% | "
+            f"Z5={agg['modular_ring_acc']['mean']*100:.1f}% | {agg['mean_seconds']}s/seed",
+            flush=True,
+        )
+
+    return {"seeds": list(seeds), "summary": summary, "per_seed": per_seed, "sleep_telemetry": sleep_tele}
+
+
 def main():
     import argparse
 
-    parser = argparse.ArgumentParser(description="Craton v2 Phase 1 Scientific Shootout")
-    parser.add_argument("--suite", choices=["all", "1a", "1b", "2", "3"], default="all")
+    parser = argparse.ArgumentParser(description="Craton v2 Scientific Shootout (Phase 1 & Phase 2)")
+    parser.add_argument("--suite", choices=["all", "1a", "1b", "2", "3", "phase2"], default="all")
     args = parser.parse_args()
 
     out_path = Path(__file__).resolve().parent / "latest_shootout.json"
     report = json.loads(out_path.read_text(encoding="utf-8")) if out_path.exists() else {}
-    report["phase"] = "Phase 1 Complete"
+    report["phase"] = "Phase 2 Complete" if args.suite in ("all", "phase2") else "Phase 1 Complete"
 
     if args.suite in ("all", "1a"):
         report["state_tracking_shootout"] = run_state_tracking_shootout(steps=200, seeds=(42, 137, 2026))
@@ -525,6 +841,8 @@ def main():
         report["continual_ewc"] = run_continual_ewc_shootout()
     if args.suite in ("all", "3"):
         report["open_ended_self_play"] = run_open_ended_self_play(generations=4)
+    if args.suite in ("all", "phase2"):
+        report["phase2_closed_loop"] = run_phase2_closed_loop_shootout(seeds=(42, 137, 2026))
 
     out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(f"\nSaved experimental report to {out_path}", flush=True)

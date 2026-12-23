@@ -2,6 +2,8 @@ from dataclasses import dataclass, field
 import random
 import sympy as sp
 
+from .conjecture import ConjectureEngine
+
 
 @dataclass
 class MathTask:
@@ -11,11 +13,12 @@ class MathTask:
     target: str
     verify_mode: str = "symbolic"
     metadata: dict = field(default_factory=dict)
+    derivation: str = ""
 
 
 class MathWorld:
     """Generative Mathematical Universe with 6 ground-truth domains,
-    including custom operator & axiom invention ('creating our own game').
+    step-by-step derivation ground truths, and a Conjecture & Theorem Game Engine.
     """
 
     FAMILIES = (
@@ -29,32 +32,85 @@ class MathWorld:
 
     def __init__(self, seed: int = 42):
         self.rng = random.Random(seed)
+        self.conjecture_engine = ConjectureEngine(seed=seed)
 
-    def _gen_arith_expr(self, depth: int) -> tuple[str, int]:
+    def _gen_arith_node(self, depth: int):
         if depth <= 0:
             v = self.rng.randint(-9, 9)
-            return (f"({v})" if v < 0 else str(v)), v
+            return ("num", v, f"({v})" if v < 0 else str(v), v)
         op = self.rng.choice(["+", "-", "*"])
-        left_s, left_v = self._gen_arith_expr(depth - 1)
-        right_s, right_v = self._gen_arith_expr(depth - 1)
-        if op == "+":
-            val = left_v + right_v
-        elif op == "-":
-            val = left_v - right_v
-        else:
-            val = left_v * right_v
-        return f"({left_s} {op} {right_s})", val
+        left = self._gen_arith_node(depth - 1)
+        right = self._gen_arith_node(depth - 1)
+        lv, rv = left[3], right[3]
+        val = lv + rv if op == "+" else (lv - rv if op == "-" else lv * rv)
+        s = f"({left[2]} {op} {right[2]})"
+        return ("op", op, s, val, left, right)
+
+    def _arith_reduction_steps(self, node) -> tuple[list[str], int]:
+        """Generate valid algebraic reduction steps by collapsing inner subtrees bottom-up."""
+        if node[0] == "num":
+            return [], node[3]
+
+        steps: list[str] = []
+
+        def render_with_collapse(cur, target_id: int) -> str:
+            if id(cur) == target_id or cur[0] == "num":
+                v = cur[3]
+                return f"({v})" if v < 0 else str(v)
+            return f"({render_with_collapse(cur[4], target_id)} {cur[1]} {render_with_collapse(cur[5], target_id)})"
+
+        def clone_reduced(cur, target_id: int):
+            if id(cur) == target_id or cur[0] == "num":
+                v = cur[3]
+                return ("num", v, f"({v})" if v < 0 else str(v), v)
+            nl = clone_reduced(cur[4], target_id)
+            nr = clone_reduced(cur[5], target_id)
+            lv, rv = nl[3], nr[3]
+            op = cur[1]
+            val = lv + rv if op == "+" else (lv - rv if op == "-" else lv * rv)
+            return ("op", op, f"({nl[2]} {op} {nr[2]})", val, nl, nr)
+
+        cur_tree = node
+        # Collapse deepest reducible op nodes one by one until root
+        for _ in range(12):
+            if cur_tree[4][0] == "num" and cur_tree[5][0] == "num":
+                break
+            # Find a deepest op node whose both children are numbers
+            target_node = None
+
+            def find_leaf_op(n):
+                nonlocal target_node
+                if target_node is not None or n[0] == "num":
+                    return
+                if n[4][0] == "num" and n[5][0] == "num":
+                    target_node = n
+                    return
+                find_leaf_op(n[4])
+                find_leaf_op(n[5])
+
+            find_leaf_op(cur_tree)
+            if target_node is None:
+                break
+            cur_tree = clone_reduced(cur_tree, id(target_node))
+            steps.append(cur_tree[2])
+
+        return steps, cur_tree[3]
 
     def generate_arith_tree(self, complexity: int = 2) -> MathTask:
         depth = max(1, min(6, complexity))
-        expr, val = self._gen_arith_expr(depth)
+        tree = self._gen_arith_node(depth)
+        expr = tree[2]
+        val = tree[3]
+        steps, _ = self._arith_reduction_steps(tree)
+        deriv_parts = [f"STEP {i+1}: {s}" for i, s in enumerate(steps)] + [f"ANS: {val}"]
         return MathTask(
             family="arith_tree",
             complexity=depth,
             prompt=f"EVAL {expr}",
             target=str(val),
             verify_mode="symbolic",
-            metadata={"depth": depth},
+            metadata={"depth": depth, "expected_steps": steps},
+            derivation=" -> ".join(deriv_parts),
         )
 
     def generate_modular_chain(self, complexity: int = 2, modulus: int = 5) -> MathTask:
@@ -64,6 +120,7 @@ class MathWorld:
         ops = [self.rng.choice(["+", "-", "*"]) for _ in range(n_steps - 1)]
         cur = vals[0]
         expr = str(vals[0])
+        steps: list[str] = []
         for op, v in zip(ops, vals[1:]):
             if op == "+":
                 cur = (cur + v) % modulus
@@ -72,13 +129,17 @@ class MathWorld:
             else:
                 cur = (cur * v) % modulus
             expr = f"{expr} {op} {v}"
+            steps.append(str(cur))
+        inter = steps[:-1]
+        deriv_parts = [f"STEP {i+1}: {s}" for i, s in enumerate(inter)] + [f"ANS: {cur}"]
         return MathTask(
             family="modular_ring",
             complexity=complexity,
             prompt=f"Z{modulus} : {expr}",
             target=str(cur),
             verify_mode="modular",
-            metadata={"modulus": modulus, "chain_steps": n_steps},
+            metadata={"modulus": modulus, "chain_steps": n_steps, "expected_steps": inter},
+            derivation=" -> ".join(deriv_parts),
         )
 
     def generate_modular_ring(self, complexity: int = 2) -> MathTask:
@@ -87,16 +148,22 @@ class MathWorld:
         nums = [self.rng.randint(1, mod - 1) for _ in range(terms)]
         ops = [self.rng.choice(["+", "*"]) for _ in range(terms - 1)]
         expr = str(nums[0])
+        acc = nums[0] % mod
+        steps: list[str] = []
         for op, num in zip(ops, nums[1:]):
             expr = f"({expr} {op} {num})"
-        val = eval(expr, {"__builtins__": {}}, {}) % mod  # safe integer arithmetic generated internally
+            acc = (acc + num) % mod if op == "+" else (acc * num) % mod
+            steps.append(str(acc))
+        inter = steps[:-1]
+        deriv_parts = [f"STEP {i+1}: {s}" for i, s in enumerate(inter)] + [f"ANS: {acc}"]
         return MathTask(
             family="modular_ring",
             complexity=complexity,
             prompt=f"MOD {mod} : {expr}",
-            target=str(val),
+            target=str(acc),
             verify_mode="modular",
-            metadata={"modulus": mod},
+            metadata={"modulus": mod, "expected_steps": inter},
+            derivation=" -> ".join(deriv_parts),
         )
 
     def generate_linear_eq(self, complexity: int = 2) -> MathTask:
@@ -107,13 +174,18 @@ class MathWorld:
         d = (a - c) * sol + b
         lhs = f"{a}*x + ({b})"
         rhs = f"{c}*x + ({d})" if c != 0 else str(d)
+        net_a = a - c
+        net_rhs = d - b
+        steps = [f"{net_a}*x = {net_rhs}"]
+        deriv = f"STEP 1: {net_a}*x = {net_rhs} -> ANS: {sol}"
         return MathTask(
             family="linear_eq",
             complexity=complexity,
             prompt=f"SOLVE {lhs} = {rhs}",
             target=str(sol),
             verify_mode="equation",
-            metadata={"lhs": lhs, "rhs": rhs, "var": "x"},
+            metadata={"lhs": lhs, "rhs": rhs, "var": "x", "expected_steps": steps},
+            derivation=deriv,
         )
 
     def generate_symbolic_calc(self, complexity: int = 2) -> MathTask:
@@ -124,24 +196,30 @@ class MathWorld:
             coeffs[1] = self.rng.randint(1, 4)
         poly = sum(c * (x ** p) for p, c in enumerate(coeffs))
         if complexity <= 2:
-            deriv = sp.diff(poly, x)
+            deriv = sp.expand(sp.diff(poly, x))
             return MathTask(
                 family="symbolic_calc",
                 complexity=complexity,
                 prompt=f"DIFF {sp.expand(poly)}",
-                target=str(sp.expand(deriv)),
+                target=str(deriv),
                 verify_mode="symbolic",
+                metadata={"expected_steps": [str(deriv)]},
+                derivation=f"ANS: {deriv}",
             )
-        # Polynomial expansion + derivative composition
         k = self.rng.randint(1, 3)
         expr = (x + k) * poly
-        target = sp.diff(sp.expand(expr), x)
+        expanded_expr = sp.expand(expr)
+        target = sp.expand(sp.diff(expanded_expr, x))
+        # Step 1: product expansion derivative; ANS: simplified polynomial
+        step1 = str(sp.expand(sp.diff(poly, x) * (x + k) + poly))
         return MathTask(
             family="symbolic_calc",
             complexity=complexity,
             prompt=f"DIFF ({expr})",
-            target=str(sp.expand(target)),
+            target=str(target),
             verify_mode="symbolic",
+            metadata={"expected_steps": [step1]},
+            derivation=f"STEP 1: {step1} -> ANS: {target}",
         )
 
     def generate_tropical_dp(self, complexity: int = 2) -> MathTask:
@@ -150,62 +228,98 @@ class MathWorld:
         vals = [self.rng.randint(-5, 9) for _ in range(steps)]
         u = self.rng.randint(1, 5)
         v = self.rng.randint(1, 6)
-        # dp[i] = vals[i] + max(dp[i-1] + u, dp[i-2] + v)
         dp = [0] * steps
         dp[0] = vals[0]
         if steps > 1:
             dp[1] = max(vals[1], dp[0] + vals[1] + u)
         for i in range(2, steps):
             dp[i] = vals[i] + max(dp[i - 1] + u, dp[i - 2] + v)
+        inter = [str(val) for val in dp[:-1]]
+        deriv_parts = [f"STEP {i+1}: {s}" for i, s in enumerate(inter)] + [f"ANS: {dp[-1]}"]
         return MathTask(
             family="tropical_dp",
             complexity=complexity,
             prompt=f"TROPICAL_DP u={u} v={v} seq={vals}",
             target=str(dp[-1]),
             verify_mode="symbolic",
-            metadata={"steps": steps},
+            metadata={"steps": steps, "expected_steps": inter},
+            derivation=" -> ".join(deriv_parts),
         )
 
     def generate_custom_game(self, complexity: int = 2) -> MathTask:
-        """Craton invents a custom algebraic binary operator 'g(x,y) = c1*x*y + c2*x + c3*y + c4'
-        and either evaluates nested applications or proves commutativity/associativity!
+        """Craton invents a custom binary operator g(u,v), tests/proves algebraic laws via
+        ConjectureEngine, or executes nested evaluations with intermediate step derivations.
         """
-        c1 = self.rng.randint(0, 2) if complexity >= 2 else 0
-        c2 = self.rng.randint(-2, 3)
-        c3 = self.rng.randint(-2, 3)
-        c4 = self.rng.randint(-3, 3)
-        op_def = f"g(u,v)={c1}*u*v+{c2}*u+{c3}*v+{c4}"
+        op = self.conjecture_engine.invent_operator(complexity=complexity)
+        op_def = op.signature()
 
-        def g(u_val, v_val):
-            return c1 * u_val * v_val + c2 * u_val + c3 * v_val + c4
+        roll = self.rng.random()
+        if complexity >= 3 and roll < 0.30:
+            # Conjecture theorem-proving / counterexample refutation game
+            law = self.rng.choice(self.conjecture_engine.LAWS)
+            outcome = self.conjecture_engine.test_conjecture(op, law)
+            w = outcome.witness or {}
+            if outcome.status == "PROVEN":
+                witness_tag = f"e={w['e']}" if "e" in w else "res=0"
+            elif "x" in w:
+                pts = ",".join(f"{k}={w[k]}" for k in ("x", "y", "z") if k in w)
+                witness_tag = pts
+            else:
+                witness_tag = "res!=0"
+            step_str = f"{outcome.status} [{witness_tag}]"
+            return MathTask(
+                family="custom_game",
+                complexity=complexity,
+                prompt=f"CONJECTURE {op_def} : {law}",
+                target=outcome.status,
+                verify_mode="conjecture",
+                metadata={
+                    "coeffs": (op.c1, op.c2, op.c3, op.c4),
+                    "law": law,
+                    "witness": outcome.witness,
+                    "certificate": outcome.certificate,
+                    "expected_steps": [step_str],
+                },
+                derivation=f"STEP 1: {step_str} -> ANS: {outcome.status}",
+            )
 
-        if complexity >= 3 and self.rng.random() < 0.4:
-            # Axiom verification sub-game: COMMUTATIVE,ASSOCIATIVE
+        if complexity >= 3 and roll < 0.55:
             x, y, z = sp.symbols("x y z")
-            g_sym = lambda u, v: c1 * u * v + c2 * u + c3 * v + c4
-            is_comm = sp.simplify(g_sym(x, y) - g_sym(y, x)) == 0
-            is_assoc = sp.simplify(g_sym(g_sym(x, y), z) - g_sym(x, g_sym(y, z))) == 0
+            is_comm = sp.simplify(op.eval_sym(x, y) - op.eval_sym(y, x)) == 0
+            is_assoc = sp.simplify(op.eval_sym(op.eval_sym(x, y), z) - op.eval_sym(x, op.eval_sym(y, z))) == 0
+            target = f"{str(is_comm).upper()},{str(is_assoc).upper()}"
             return MathTask(
                 family="custom_game",
                 complexity=complexity,
                 prompt=f"AXIOM {op_def} : COMM,ASSOC",
-                target=f"{str(is_comm).upper()},{str(is_assoc).upper()}",
+                target=target,
                 verify_mode="boolean_pair",
-                metadata={"coeffs": (c1, c2, c3, c4)},
+                metadata={"coeffs": (op.c1, op.c2, op.c3, op.c4)},
+                derivation=f"ANS: {target}",
             )
 
         a = self.rng.randint(-4, 5)
         b = self.rng.randint(-4, 5)
         c = self.rng.randint(-4, 5)
-        val = g(g(a, b), c) if complexity >= 2 else g(a, b)
-        call_str = f"g(g({a},{b}),{c})" if complexity >= 2 else f"g({a},{b})"
+        if complexity >= 2:
+            v1 = op.eval_num(a, b)
+            val = op.eval_num(v1, c)
+            call_str = f"g(g({a},{b}),{c})"
+            steps = [str(v1)]
+            deriv = f"STEP 1: {v1} -> ANS: {val}"
+        else:
+            val = op.eval_num(a, b)
+            call_str = f"g({a},{b})"
+            steps = []
+            deriv = f"ANS: {val}"
         return MathTask(
             family="custom_game",
             complexity=complexity,
             prompt=f"GAME {op_def} : {call_str}",
             target=str(val),
             verify_mode="symbolic",
-            metadata={"coeffs": (c1, c2, c3, c4)},
+            metadata={"coeffs": (op.c1, op.c2, op.c3, op.c4), "expected_steps": steps},
+            derivation=deriv,
         )
 
     def sample_task(self, family: str | None = None, complexity: int = 2) -> MathTask:
@@ -261,12 +375,10 @@ class OpenEndedMathCurriculum:
 
     def _cell_interest_score(self, fam: str, tier: int) -> float:
         cell = self.archive[(fam, tier)]
-        # Gate higher tiers until lower tier is reasonably explored/mastered
         if tier > 1:
             prev = self.archive[(fam, tier - 1)]
             if prev["solve_ema"] < 0.35 and prev["attempts"] > 5:
                 return 0.02
-        # Goldilocks zone: peak at solve_ema ~ 0.5, boosted by compression progress and novelty
         s = cell["solve_ema"]
         goldilocks = 1.0 - abs(s - 0.5) * 1.4
         novelty = 1.0 / (1.0 + 0.1 * cell["attempts"])

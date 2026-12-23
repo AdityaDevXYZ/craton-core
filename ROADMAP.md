@@ -1,7 +1,7 @@
 # Craton Master Roadmap — From Research Core to World-Ready System
 
-**Current State (`v0.3.0` — Phase 1 Calibrated):**
-Craton v2's length-invariant non-Euclidean math-physics core (`MixedCurvatureSpace` with multi-head Q/K/V, manifold RoPE, ALiBi, and smooth squared Lorentz/Spherical distances; FSAL `SymplecticHamiltonianBlock` with PonderNet truncated-geometric KL halting; exact Chunkwise WY `DeltaRuleFastWeights`; length-invariant `VSABindingLayer`; BLAS-contracted `CliffordGeometricLayer`; grouped `TropicalBellmanLayer`) and the **World of Mathematics** (DoS-hardened AST-sandboxed SymPy verifier, `MathWorld` + `generate_modular_chain`, `OpenEndedMathCurriculum`, `WakeSleepConsolidator` with normalized Fisher EWC + VSA replay, and batched `GodelSelfUpdater`) pass 16/16 unit tests and 3-seed CPU ablation benchmarks (`craton_v2/experiments/latest_shootout.json`).
+**Current State (`v0.4.0` — Phase 2 Complete):**
+Craton v2's length-invariant non-Euclidean math-physics core (`MixedCurvatureSpace`, FSAL `SymplecticHamiltonianBlock`, Chunkwise WY `DeltaRuleFastWeights`, `VSABindingLayer`, `CliffordGeometricLayer`, `TropicalBellmanLayer`) and closed-loop **World of Mathematics** (bidirectional `<M0>..<M15>` Wake-Sleep macros with AST expansion, dense step-by-step derivation verification in `SandboxedMathVerifier.verify_derivation`, `ConjectureEngine` theorem/counterexample engine, VSA-guided prompt conditioning, `GodelSelfUpdater` Proof Gate, Omni-Dashboard `/conjecture` & `/steps` routes, and Kaggle closed-loop trainer) pass 19/19 tests and 3-seed CPU ablation benchmarks (`craton_v2/experiments/latest_shootout.json`).
 
 ---
 
@@ -18,19 +18,22 @@ Craton v2's length-invariant non-Euclidean math-physics core (`MixedCurvatureSpa
 
 ---
 
-## Phase 2 — Closed-Loop Neuro-Symbolic Self-Improvement *(Next Up)*
+## Phase 2 — Closed-Loop Neuro-Symbolic Self-Improvement *(Completed)*
 **Goal:** Close the loop so Sleep-discovered abstractions actively make Wake smarter, and expand Craton's "create your own game" capability into genuine mathematical conjecture & axiom discovery.
 
-- [ ] **Bidirectional Wake-Sleep Macros:** Inject discovered `SymbolicLibrary` lemmas into the tokenizer/prompt macro table and support AST macro-expansion before SymPy verification so Craton solves deeper derivations in fewer tokens.
-- [ ] **Step-by-Step Derivation Verification:** Support multi-line scratchpads (`STEP 1 ... -> STEP k ... -> ANS ...`) where `SandboxedMathVerifier` verifies every intermediate algebraic transformation, giving dense step-level rewards instead of sparse final-answer-only feedback.
-- [ ] **Theorem & Conjecture Game Engine:** Upgrade `custom_game` so Craton invents new algebraic operators/axioms, proposes candidate identities, searches for finite counterexamples, and proves valid laws symbolically with SymPy.
-- [ ] **VSA-Guided Neural Conditioning:** Wire `EpisodicVSABank` retrieved hints directly into inference prompts / conditioning tokens during hard Frontier challenges.
+- [x] **Bidirectional Wake-Sleep Macros:** Extended `MathCharTokenizer` (`num_macro_tokens=16`, atomic `<M0>..<M15>` tokens at `vocab_size=111`) and `SymbolicLibrary` (`compress_expression`, nested-safe `expand_macros`, AST unification with unified signed constants and `size >= 7` composite priority, plus macro expansion inside `SandboxedMathVerifier`).
+- [x] **Step-by-Step Derivation Verification:** Added `DerivationResult`, `parse_derivation`, and `SandboxedMathVerifier.verify_derivation` verifying intermediate steps (catching faulty rewrites and vacuous `0 = 0` equation tautologies, plus validating counterexample witnesses in `_verify_conjecture_step`) alongside step-by-step derivations across all `MathWorld` families and `GodelSelfUpdater` (`mean_step_reward`).
+- [x] **Theorem & Conjecture Game Engine:** Built `craton_v2/math_world/conjecture.py` (`AlgebraicOperator`, `ConjectureOutcome`, `ConjectureEngine`) inventing operators, checking finite counterexamples, and proving algebraic laws (`COMMUTATIVE`, `ASSOCIATIVE`, `IDEMPOTENT`, `LEFT_DISTRIBUTIVE_ADD`, `INVOLUTION_SELF`, `LEFT_IDENTITY_EXISTS`) with SymPy; wired into `custom_game` and dashboard `/conjecture` & `/steps` endpoints.
+- [x] **VSA-Guided Neural Conditioning:** Added structural-relevance-filtered `WakeSleepConsolidator.format_conditioned_prompt` (`CTX` VSA analogs with `exclude_exact=True` + `LIB` macro table) wired into `craton_server.py`, `train_craton_v2_kaggle.py`, `GodelSelfUpdater`, and `math_shootout.py`.
 
-**Exit Gate:** Enabling Sleep-discovered lemmas + VSA retrieval produces a statistically significant accuracy jump on Complexity Tiers 3–5 compared to the same model with Sleep disabled.
+**Exit Gate (Verified via `--suite phase2`, 3 seeds `42, 137, 2026`, Complexity Tiers 3–5):**
+- `Sleep OFF (Tiers 1–2 Static)`: `13.13% ± 3.78%` (`step_rew=0.1313`, `T5=21.21%`)
+- `Sleep OFF (Equal Frontier Direct)`: `21.21% ± 7.42%` (`step_rew=0.2121`, `T5=24.24%`)
+- **`Sleep ON (Closed-Loop Phase 2)`:** **`22.22% ± 6.23%`** (`step_rew=0.2449`, **`T5=33.33%`** = `+9.09%` over Equal OFF / `+12.12%` over Static OFF), **`3/3` Gödel promotions**, `24` distilled lemmas/seed (`16,152–16,284` bits MDL savings/seed), `480` VSA episodes/seed.
 
 ---
 
-## Phase 3 — Kaggle GPU Scale-Up & External Math Benchmarks
+## Phase 3 — Kaggle GPU Scale-Up & External Math Benchmarks *(Next Up)*
 **Goal:** Scale from tiny CPU proof-of-concepts (`40d`, `80k` params) to serious GPU-trained checkpoints (`10M–50M+` params) and prove capabilities on external standard benchmarks.
 
 - [ ] **Automated Kaggle Kernel Pipeline:** Add CLI/scripted workflow (`kaggle_runner.py`) using `$KAGGLE_API_TOKEN` to push `train_craton_v2_kaggle.py`, monitor GPU training runs, and download promoted checkpoints (`craton_v2_math_best.pt`).

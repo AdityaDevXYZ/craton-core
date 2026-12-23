@@ -20,29 +20,29 @@ Craton v2 replaces flat Euclidean static-weight Transformers with a modular, exp
 4. **Plastic Delta-Rule Fast Weights & VSA Memory (`craton_v2/core/memory.py`)**
    Test-time rank-1 delta-rule associative matrix $W_t = \lambda_t W_{t-1} - \eta_t (W_{t-1} \hat{k}_t - v_t) \hat{k}_t^\top$ paired with FFT-based Holographic Reduced Representations (`VSABindingLayer` & `EpisodicVSABank`).
 5. **World of Mathematics, Wake-Sleep MDL & Gödel Proof Gate (`craton_v2/math_world/`)**
-   - **6 Verifiable Families**: `arith_tree`, `modular_ring`, `linear_eq`, `symbolic_calc`, `tropical_dp`, and `custom_game` (where Craton invents new binary operators and tests commutativity/associativity axioms).
-   - **AST-Sandboxed SymPy Verifier**: Rejects unsafe constructs before parsing and checks algebraic, modular, and equation equivalence.
+   - **6 Verifiable Families + Conjecture Discovery (`conjecture.py`)**: `arith_tree`, `modular_ring`, `linear_eq`, `symbolic_calc`, `tropical_dp`, and `custom_game` (`ConjectureEngine` invents custom algebraic operators, searches finite counterexamples, and proves algebraic laws with SymPy).
+   - **AST-Sandboxed SymPy Verifier (`verifier.py`)**: Rejects unsafe constructs before parsing, expands Wake-Sleep `<M0>..<M15>` macros, and grades both final expressions and every intermediate derivation step (`verify_derivation` / `/steps`).
    - **Open-Ended MAP-Elites Curriculum**: Driven by Schmidhuber Compression Progress ($\Delta C$) and Goldilocks frontier sampling.
-   - **DreamCoder Wake-Sleep + Fisher EWC**: Compresses recurring symbolic AST subtrees into MDL-reducing lemmas and consolidates weights with Elastic Weight Consolidation.
-   - **Gödel Proof-Gated Self-Update**: Rejects and rolls back any candidate update that fails to strictly improve verified held-out fitness.
+   - **Bidirectional DreamCoder Wake-Sleep + VSA Conditioning**: Compresses recurring symbolic AST subtrees into atomic tokenizer macros (`<Mk>`), conditions prompts with high-relevance VSA analog recall (`CTX` + `LIB`), and consolidates weights with Elastic Weight Consolidation.
+   - **Gödel Proof-Gated Self-Update**: Rejects and rolls back any candidate update that fails to strictly improve verified held-out accuracy, step reward, or MDL/compute efficiency.
 
 ## Quick Start
 ```bash
 # Install dependencies
 pip install -r requirements.txt
 
-# Run all mathematical invariant & safety tests
+# Run all 19 mathematical invariant, Phase 2, and API tests
 pytest -v
 
-# Run CPU ablation, continual EWC, and open-ended self-play shootout
-python -m craton_v2.experiments.math_shootout
+# Run Phase 2 closed-loop 3-seed Tiers 3-5 ablation shootout
+python -m craton_v2.experiments.math_shootout --suite phase2
 
-# Launch Craton v2 Omni-Dashboard
+# Run Craton v2 Omni-Dashboard (/challenge, /verify, /steps, /conjecture, /evolve)
 python craton_server.py
 ```
 
 ## Cloud GPU Scaling (Kaggle)
-Run `train_craton_v2_kaggle.py` on Kaggle T4/P100 GPUs to scale the Craton v2 Math-Physics Core (`d_model=256`, `n_layers=6`, `symplectic_steps=6`) with full Gödel checkpoint promotion.
+Run `train_craton_v2_kaggle.py` on Kaggle T4/P100 GPUs to scale the Craton v2 Math-Physics Core (`d_model=256`, `n_layers=6`, `symplectic_steps=6`) with bidirectional macros, VSA conditioning, step verification, and Gödel checkpoint promotion.
 
 ## Roadmap
-See [ROADMAP.md](ROADMAP.md) for the complete 6-phase engineering plan—from Phase 1 core calibration and length-invariance fixes to GPU scaling, Multi-World expansion, CI/CD hardening, and `v1.0.0` public release.
+See [ROADMAP.md](ROADMAP.md) for the complete roadmap—Phase 1 & Phase 2 completed; Phase 3 (Kaggle GPU Scale-Up & External Benchmarks) next up.

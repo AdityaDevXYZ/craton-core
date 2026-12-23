@@ -1,11 +1,14 @@
+import re
 import torch
 
 
 class MathCharTokenizer:
-    """Deterministic symbol-precise tokenizer for symbolic mathematics.
+    """Deterministic symbol-precise tokenizer for symbolic mathematics with Sleep macro tokens.
 
     Avoids BPE digit-merging artifacts so arithmetic carries, parentheses,
-    variables, and invented operators remain exact at every character position.
+    variables, and invented operators remain exact at every character position,
+    while allowing Wake-Sleep discovered abstractions (<M0>..<M15>) to occupy
+    single atomic tokens.
     """
 
     PAD_TOKEN = "<PAD>"
@@ -14,7 +17,9 @@ class MathCharTokenizer:
     ANS_TOKEN = "<ANS>"
     UNK_TOKEN = "<UNK>"
 
-    def __init__(self):
+    _MACRO_RE = re.compile(r"(<M\d+>)")
+
+    def __init__(self, num_macro_tokens: int = 16):
         specials = [
             self.PAD_TOKEN,
             self.BOS_TOKEN,
@@ -28,7 +33,9 @@ class MathCharTokenizer:
             "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
             " +-*/^=()[]{},.:;_?!<>|&%~'\n"
         )
-        self.vocab = specials + chars
+        self.num_macro_tokens = max(0, num_macro_tokens)
+        macros = [f"<M{i}>" for i in range(self.num_macro_tokens)]
+        self.vocab = specials + chars + macros
         self.stoi = {tok: i for i, tok in enumerate(self.vocab)}
         self.itos = {i: tok for i, tok in enumerate(self.vocab)}
 
@@ -42,10 +49,25 @@ class MathCharTokenizer:
     def vocab_size(self) -> int:
         return len(self.vocab)
 
+    def macro_token(self, index: int) -> str:
+        if 0 <= index < self.num_macro_tokens:
+            return f"<M{index}>"
+        return f"LEMMA_{index}"
+
     def encode(self, text: str, add_bos: bool = False, add_eos: bool = False) -> list[int]:
         ids = [self.bos_id] if add_bos else []
-        for ch in text:
-            ids.append(self.stoi.get(ch, self.unk_id))
+        if self.num_macro_tokens > 0 and "<M" in text:
+            for part in self._MACRO_RE.split(text):
+                if not part:
+                    continue
+                if part in self.stoi:
+                    ids.append(self.stoi[part])
+                else:
+                    for ch in part:
+                        ids.append(self.stoi.get(ch, self.unk_id))
+        else:
+            for ch in text:
+                ids.append(self.stoi.get(ch, self.unk_id))
         if add_eos:
             ids.append(self.eos_id)
         return ids
@@ -55,7 +77,6 @@ class MathCharTokenizer:
         p_ids = [self.bos_id] + self.encode(prompt) + [self.ans_id]
         a_ids = self.encode(answer) + [self.eos_id]
         full = p_ids + a_ids
-        # Shift for next-token prediction: ignore prompt prediction tokens (-100)
         inputs = full[:-1]
         targets = full[1:]
         prompt_pred_len = len(p_ids) - 1

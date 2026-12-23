@@ -11,6 +11,7 @@ from craton_v2.math_world.verifier import SandboxedMathVerifier
 from craton_v2.math_world.curriculum import MathWorld, OpenEndedMathCurriculum, MathTask
 from craton_v2.math_world.sleep import WakeSleepConsolidator
 from craton_v2.math_world.evolution import GodelSelfUpdater, LawGenome
+from craton_v2.math_world.conjecture import AlgebraicOperator, ConjectureEngine
 
 app = Flask(__name__)
 
@@ -27,7 +28,9 @@ class CratonRuntime:
         self.verifier = SandboxedMathVerifier()
         self.world = MathWorld(seed=42)
         self.curriculum = OpenEndedMathCurriculum(self.world, max_complexity=5, seed=42)
-        self.sleep = WakeSleepConsolidator(vsa_dim=256, ewc_weight=40.0)
+        self.sleep = WakeSleepConsolidator(vsa_dim=256, ewc_weight=6.0)
+        self.conjecture = ConjectureEngine(seed=42)
+        self.laws_proven: list[dict] = []
         self.updater = GodelSelfUpdater(self.tokenizer, self.verifier)
         self.genome = LawGenome()
         self.cfg = CratonV2Config(
@@ -35,7 +38,7 @@ class CratonRuntime:
             d_model=48,
             n_heads=4,
             n_layers=2,
-            max_seq_len=160,
+            max_seq_len=224,
             symplectic_steps=4,
         )
         self.model = CratonV2Model(self.cfg)
@@ -49,13 +52,30 @@ class CratonRuntime:
 
     def ensure_bootstrapped(self) -> None:
         if not self._bootstrapped:
-            self.updater.try_promote(self.model, self.genome, self.heldout)
+            self.updater.try_promote(
+                self.model,
+                self.genome,
+                self.heldout,
+                library=self.sleep.library,
+                sleep=self.sleep,
+                use_conditioning=True,
+                use_derivations=False,
+            )
             self._bootstrapped = True
 
     @torch.no_grad()
-    def infer(self, prompt: str, max_new_tokens: int = 24) -> tuple[str, float]:
+    def infer(self, prompt: str, max_new_tokens: int = 48, conditioned: bool = True) -> tuple[str, float]:
         self.model.eval()
-        p_ids = [self.tokenizer.bos_id] + self.tokenizer.encode(prompt) + [self.tokenizer.ans_id]
+        eff_prompt = (
+            self.sleep.format_conditioned_prompt(
+                prompt, use_macros=True, use_vsa=True, min_vsa_sim=0.15, exclude_exact=True
+            )
+            if conditioned and (self.sleep.library.lemmas or self.sleep.vsa_bank.episodes)
+            else prompt
+        )
+        max_prompt_len = max(16, self.cfg.max_seq_len - max_new_tokens - 2)
+        prompt_toks = self.tokenizer.encode(eff_prompt)[-max_prompt_len:]
+        p_ids = [self.tokenizer.bos_id] + prompt_toks + [self.tokenizer.ans_id]
         p_t = torch.tensor([p_ids], dtype=torch.long)
         out = self.model(p_t)
         ponder = float(out["ponder_cost"].item())
@@ -68,6 +88,17 @@ class CratonRuntime:
         pred = self.tokenizer.decode(gen[0, len(p_ids) :].tolist(), skip_special=True).strip()
         return pred, round(ponder, 3)
 
+    def _encode_training_pair(self, task: MathTask) -> tuple[str, str]:
+        cp = self.sleep.format_conditioned_prompt(
+            task.prompt, use_macros=True, use_vsa=True, min_vsa_sim=0.15, exclude_exact=True
+        )
+        raw_tgt = task.derivation if task.derivation else task.target
+        if self.sleep.library.lemmas and len(raw_tgt) > 10:
+            comp_tgt, _ = self.sleep.library.compress_expression(raw_tgt)
+        else:
+            comp_tgt = raw_tgt
+        return cp, comp_tgt
+
     def run_self_play_pulse(self, steps: int = 40) -> dict:
         self.ensure_bootstrapped()
         tasks = self.curriculum.sample_frontier_batch(batch_size=32)
@@ -76,7 +107,8 @@ class CratonRuntime:
         last_ce = 0.0
         for _ in range(max(5, min(200, steps))):
             batch = random.choices(tasks, k=8)
-            x, y = self.tokenizer.collate_batch([(t.prompt, t.target) for t in batch], max_len=160)
+            pairs = [self._encode_training_pair(t) for t in batch]
+            x, y = self.tokenizer.collate_batch(pairs, max_len=self.cfg.max_seq_len)
             opt.zero_grad(set_to_none=True)
             out = self.model(x, y)
             loss = out["loss"] + self.sleep.ewc.penalty(self.model)
@@ -85,23 +117,56 @@ class CratonRuntime:
             opt.step()
             last_ce = float(out["ce_loss"].item())
 
+        step_rewards = []
         for t in tasks[:12]:
-            pred, _ = self.infer(t.prompt)
-            ver = self.verifier.verify(pred, t.target, mode=t.verify_mode, metadata=t.metadata)
-            self.curriculum.record_outcome(t.family, t.complexity, ver.is_correct, last_ce)
-            self.sleep.record_wake_win(t.prompt, t.target, t.family, t.complexity)
+            pred, _ = self.infer(t.prompt, max_new_tokens=48)
+            dres = self.verifier.verify_derivation(
+                t.prompt,
+                pred,
+                t.target,
+                mode=t.verify_mode,
+                metadata=t.metadata,
+                library=self.sleep.library,
+            )
+            step_rewards.append(dres.step_reward)
+            self.curriculum.record_outcome(t.family, t.complexity, dres.final_correct, last_ce)
+            self.sleep.record_wake_win(
+                t.prompt, t.target, t.family, t.complexity, derivation=t.derivation
+            )
+
+        # Conjecture Engine discovery step
+        op = self.conjecture.invent_operator(complexity=2)
+        for law in self.conjecture.discover_laws(op):
+            if law.status == "PROVEN":
+                entry = {"operator": op.signature(), "law": law.law_name, "certificate": law.certificate}
+                self.laws_proven.append(entry)
+                self.sleep.vsa_bank.write(
+                    f"CONJECTURE {op.signature()} :: {law.law_name}",
+                    "PROVEN",
+                    {"family": "custom_game", "complexity": 2},
+                )
 
         anchors = [
-            self.tokenizer.collate_batch([(t.prompt, t.target) for t in tasks[i : i + 8]], max_len=160)
+            self.tokenizer.collate_batch([self._encode_training_pair(t) for t in tasks[i : i + 8]], max_len=self.cfg.max_seq_len)
             for i in range(0, 16, 8)
         ]
         sleep_stats = self.sleep.sleep_cycle(model=self.model, anchor_batches=anchors)
-        promoted, report = self.updater.try_promote(self.model, self.genome, self.heldout)
+        promoted, report = self.updater.try_promote(
+            self.model,
+            self.genome,
+            self.heldout,
+            library=self.sleep.library,
+            sleep=self.sleep,
+            use_conditioning=True,
+            use_derivations=False,
+        )
         return {
             "train_ce": round(last_ce, 4),
             "promoted": promoted,
             "heldout_acc": round(report.accuracy, 4),
             "heldout_ce": round(report.mean_ce_loss, 4),
+            "mean_step_reward": round(sum(step_rewards) / max(1, len(step_rewards)), 4),
+            "laws_proven": len(self.laws_proven),
             "sleep": sleep_stats,
         }
 
@@ -142,13 +207,22 @@ def status():
             ],
             "episodes": len(RUNTIME.sleep.vsa_bank.episodes),
             "lemmas": [
-                {"name": l.name, "pattern": l.pattern, "occurrences": l.occurrences, "savings_bits": l.mdl_savings_bits}
+                {
+                    "name": l.name,
+                    "macro_token": l.macro_token,
+                    "pattern": l.pattern,
+                    "occurrences": l.occurrences,
+                    "savings_bits": l.mdl_savings_bits,
+                }
                 for l in RUNTIME.sleep.library.lemmas
             ],
+            "laws_proven": len(RUNTIME.laws_proven),
+            "proven_theorems": RUNTIME.laws_proven[-10:],
             "incumbent": {
                 "accuracy": inc.accuracy if inc else 0.0,
                 "ce_loss": inc.mean_ce_loss if inc else 0.0,
                 "ponder_cost": inc.mean_ponder_cost if inc else 0.0,
+                "step_reward": inc.mean_step_reward if inc else 0.0,
             },
             "curriculum": RUNTIME.curriculum.summary(),
             "shootout": report_data,
@@ -169,7 +243,7 @@ def chat():
         if "==" not in body:
             return jsonify({"response": "Usage: /verify <expr> == <target>", "type": "terminal_error"})
         left, right = body.split("==", 1)
-        res = RUNTIME.verifier.verify(left.strip(), right.strip(), mode="symbolic")
+        res = RUNTIME.verifier.verify(left.strip(), right.strip(), mode="symbolic", library=RUNTIME.sleep.library)
         return jsonify(
             {
                 "response": (
@@ -183,27 +257,107 @@ def chat():
             }
         )
 
+    # Command: /steps <prompt> || <scratchpad> == <target>
+    if user_message.startswith("/steps ") or user_message.startswith("/verify-steps "):
+        body = user_message.split(" ", 1)[1].strip()
+        if "||" not in body or "==" not in body:
+            return jsonify(
+                {
+                    "response": "Usage: /steps <prompt> || <STEP 1: ... -> ANS: ...> == <target>",
+                    "type": "terminal_error",
+                }
+            )
+        prompt_part, rest = body.split("||", 1)
+        scratch_part, target_part = rest.rsplit("==", 1)
+        p_clean = prompt_part.strip()
+        mode = "symbolic"
+        meta: dict = {}
+        if p_clean.upper().startswith("SOLVE ") and "=" in p_clean:
+            eq_body = p_clean[6:].strip()
+            lhs, rhs = eq_body.split("=", 1)
+            mode = "equation"
+            meta = {"lhs": lhs.strip(), "rhs": rhs.strip(), "var": "x"}
+        dres = RUNTIME.verifier.verify_derivation(
+            p_clean,
+            scratch_part.strip(),
+            target_part.strip(),
+            mode=mode,
+            metadata=meta,
+            library=RUNTIME.sleep.library,
+        )
+        return jsonify(
+            {
+                "response": (
+                    f"[STEP-BY-STEP DERIVATION VERIFIER]\n"
+                    f"Valid Derivation: {dres.is_valid}\n"
+                    f"Final Answer Correct: {dres.final_correct}\n"
+                    f"Step Reward: {dres.step_reward} ({dres.valid_steps}/{dres.total_steps})\n"
+                    f"First Error Step: {dres.first_error_step}\n"
+                    f"Reason: {dres.reason}\n"
+                    f"Step Trace: {', '.join('PASS' if ok else 'FAIL' for ok in dres.step_statuses)}"
+                ),
+                "type": "terminal" if dres.is_valid else "terminal_error",
+            }
+        )
+
+    # Command: /conjecture [c1 c2 c3 c4]
+    if user_message.startswith("/conjecture"):
+        parts = user_message.split()
+        if len(parts) == 5:
+            try:
+                c1, c2, c3, c4 = (int(x) for x in parts[1:5])
+                op = AlgebraicOperator(c1, c2, c3, c4)
+            except ValueError:
+                return jsonify({"response": "Usage: /conjecture [c1 c2 c3 c4] (integers)", "type": "terminal_error"})
+        else:
+            op = RUNTIME.conjecture.invent_operator(complexity=2)
+
+        outcomes = RUNTIME.conjecture.discover_laws(op)
+        lines = [f"[CONJECTURE ENGINE: {op.signature()}]"]
+        proven_count = 0
+        for o in outcomes:
+            if o.status == "PROVEN":
+                proven_count += 1
+                RUNTIME.laws_proven.append({"operator": op.signature(), "law": o.law_name, "certificate": o.certificate})
+                RUNTIME.sleep.vsa_bank.write(
+                    f"CONJECTURE {op.signature()} :: {o.law_name}",
+                    "PROVEN",
+                    {"family": "custom_game", "complexity": 2},
+                )
+            lines.append(f"  {o.law_name} ({o.statement}): {o.status} — {o.certificate}")
+        lines.append(f"Proven Laws: {proven_count}/{len(outcomes)}")
+        return jsonify({"response": "\n".join(lines), "type": "terminal"})
+
     # Command: /challenge [family] [complexity]
     if user_message.startswith("/challenge"):
         parts = user_message.split()
         fam = parts[1] if len(parts) > 1 and parts[1] in MathWorld.FAMILIES else None
         comp = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 2
         task: MathTask = RUNTIME.world.sample_task(family=fam, complexity=comp)
-        pred, ponder = RUNTIME.infer(task.prompt)
-        ver = RUNTIME.verifier.verify(pred, task.target, mode=task.verify_mode, metadata=task.metadata)
+        pred, ponder = RUNTIME.infer(task.prompt, max_new_tokens=48)
+        dres = RUNTIME.verifier.verify_derivation(
+            task.prompt,
+            pred,
+            task.target,
+            mode=task.verify_mode,
+            metadata=task.metadata,
+            library=RUNTIME.sleep.library,
+        )
         hits = RUNTIME.sleep.vsa_bank.retrieve(task.prompt, top_k=1)
-        hit_note = f"\nVSA Recall: {hits[0]['prompt']} -> {hits[0]['solution']}" if hits else ""
+        hit_note = f"\nVSA Recall: {hits[0].get('problem', '')} -> {hits[0]['solution']}" if hits else ""
+        deriv_note = f"\nReference Derivation: {task.derivation}" if task.derivation else ""
         return jsonify(
             {
                 "response": (
                     f"[MATH WORLD CHALLENGE: {task.family} | Tier {task.complexity}]\n"
                     f"Prompt: {task.prompt}\n"
                     f"Craton Neural Prediction: '{pred}' (ponder={ponder})\n"
-                    f"SymPy Ground Truth: {task.target}\n"
-                    f"Verifier Verdict: {'PASS' if ver.is_correct else 'FAIL'} ({ver.reason})"
+                    f"SymPy Ground Truth: {task.target}{deriv_note}\n"
+                    f"Verifier Verdict: {'PASS' if dres.final_correct else 'FAIL'} "
+                    f"(step_reward={dres.step_reward}, {dres.reason})"
                     f"{hit_note}"
                 ),
-                "type": "terminal" if ver.is_correct else "chat",
+                "type": "terminal" if dres.final_correct else "chat",
             }
         )
 
@@ -216,8 +370,9 @@ def chat():
             {
                 "response": (
                     f"[SELF-PLAY PULSE COMPLETE]\n"
-                    f"Train CE: {res['train_ce']} | Held-Out Acc: {res['heldout_acc']*100:.1f}% (CE={res['heldout_ce']})\n"
-                    f"Godel Proof Gate Promoted: {res['promoted']}\n"
+                    f"Train CE: {res['train_ce']} | Held-Out Acc: {res['heldout_acc']*100:.1f}% "
+                    f"(CE={res['heldout_ce']}, StepReward={res['mean_step_reward']})\n"
+                    f"Godel Proof Gate Promoted: {res['promoted']} | Proven Algebraic Laws: {res['laws_proven']}\n"
                     f"VSA Episodes: {res['sleep']['total_episodes']} | "
                     f"Lemmas: {res['sleep']['total_lemmas']} (MDL saved {res['sleep']['total_mdl_savings_bits']} bits)"
                 ),
@@ -231,10 +386,12 @@ def chat():
             {
                 "response": (
                     "Craton v2 Math Lab Commands:\n"
-                    "  /challenge [family] [tier]  - Sample a math world problem & test Craton\n"
+                    "  /challenge [family] [tier]            - Sample a math world problem & test Craton\n"
                     "     families: arith_tree, modular_ring, linear_eq, symbolic_calc, tropical_dp, custom_game\n"
-                    "  /verify <expr> == <target>  - Run AST-sandboxed SymPy equivalence proof\n"
-                    "  /evolve [steps]             - Run Wake -> Verify -> Sleep MDL -> Godel Proof Gate cycle\n"
+                    "  /verify <expr> == <target>            - Run AST-sandboxed SymPy equivalence proof\n"
+                    "  /steps <prompt> || <steps> == <ans>   - Verify every intermediate derivation step\n"
+                    "  /conjecture [c1 c2 c3 c4]             - Invent operator & prove/refute algebraic laws\n"
+                    "  /evolve [steps]                       - Run Wake -> Verify -> Sleep MDL -> Godel cycle\n"
                     "  Or type any math prompt (e.g. EVAL (3 + 4) * 2) to query neural inference + VSA memory."
                 ),
                 "type": "terminal",
@@ -245,10 +402,10 @@ def chat():
     pred, ponder = RUNTIME.infer(user_message)
     hits = RUNTIME.sleep.vsa_bank.retrieve(user_message, top_k=2)
     expr_to_check = user_message.replace("EVAL ", "").strip()
-    parsed, parse_msg = RUNTIME.verifier.parse_safe_expr(expr_to_check)
+    parsed, _parse_msg = RUNTIME.verifier.parse_safe_expr(expr_to_check, library=RUNTIME.sleep.library)
     sympy_line = f"\nSymPy Exact Evaluation: {parsed}" if parsed is not None else ""
     vsa_line = (
-        "\nVSA Episodic Recall:\n  " + "\n  ".join(f"{h['prompt']} => {h['solution']} (sim={h['similarity']:.2f})" for h in hits)
+        "\nVSA Episodic Recall:\n  " + "\n  ".join(f"{h.get('problem', '')} => {h['solution']} (sim={h['similarity']:.2f})" for h in hits)
         if hits
         else ""
     )

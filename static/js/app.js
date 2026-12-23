@@ -35,13 +35,17 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('metric-acc').textContent = `${(data.incumbent.accuracy * 100).toFixed(1)}%`;
 
             const archView = document.getElementById('architecture-view');
+            const theoremList = data.proven_theorems && data.proven_theorems.length
+                ? data.proven_theorems.map(t => `  ${t.operator} :: ${t.law} (${t.certificate})`).join('\n')
+                : '  None yet — run /conjecture or /evolve to discover and prove algebraic laws.';
             archView.textContent = [
-                `Engine: ${data.engine}`,
+                `Engine: ${data.engine} (Context=${data.context_len})`,
                 `Active Mathematical Pillars:\n  - ${data.pillars.join('\n  - ')}`,
-                `\nDiscovered MDL Lemmas (${data.lemmas.length}):`,
+                `\nDiscovered MDL Macros & Lemmas (${data.lemmas.length}):`,
                 data.lemmas.length
-                    ? data.lemmas.map(l => `  ${l.name}: ${l.pattern} (x${l.occurrences}, saved ${l.savings_bits} bits)`).join('\n')
+                    ? data.lemmas.map(l => `  ${l.macro_token || ''} ${l.name}: ${l.pattern} (x${l.occurrences}, saved ${l.savings_bits} bits)`).join('\n')
                     : '  None yet — run /evolve to trigger Wake-Sleep MDL compression.',
+                `\nProven Algebraic Theorems (${data.laws_proven || 0}):\n${theoremList}`,
                 `\nCurriculum Summary:\n${JSON.stringify(data.curriculum, null, 2)}`,
             ].join('\n\n');
 
