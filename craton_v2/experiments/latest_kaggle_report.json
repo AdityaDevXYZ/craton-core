@@ -1,0 +1,328 @@
+{
+  "run_id": "craton_v2_kaggle_gpu_v3",
+  "device": "Tesla T4",
+  "precision": "fp16",
+  "param_count": 8471108,
+  "elapsed_seconds": 3122.04,
+  "nan_skips": 0,
+  "best_generation": 1,
+  "best_step": 200,
+  "baseline_external_eval": {
+    "overall_accuracy": 0.0,
+    "external_accuracy": 0.0,
+    "ood_accuracy": 0.0,
+    "total_solved": 0,
+    "total_count": 96,
+    "suite_fingerprint": "5c7733b38cc38fb0",
+    "suites": {
+      "dm_mathematics": {
+        "accuracy": 0.0,
+        "mean_ce_loss": 9.177713394165039,
+        "mean_ponder_cost": 3.3455657958984375,
+        "mdl_penalty": 0.5694645643234253,
+        "solved_count": 0,
+        "total_count": 24,
+        "mean_step_reward": 0.0,
+        "source": "deterministic_canonical_seed_9042",
+        "fingerprint": "5eea53f4109d786e"
+      },
+      "gsm8k_symbolic": {
+        "accuracy": 0.0,
+        "mean_ce_loss": 8.254382133483887,
+        "mean_ponder_cost": 3.2636752128601074,
+        "mdl_penalty": 0.5694645643234253,
+        "solved_count": 0,
+        "total_count": 24,
+        "mean_step_reward": 0.0,
+        "source": "deterministic_canonical_seed_9042",
+        "fingerprint": "39ebd912a817350b"
+      },
+      "olympiad_algebra": {
+        "accuracy": 0.0,
+        "mean_ce_loss": 9.293564796447754,
+        "mean_ponder_cost": 3.282069206237793,
+        "mdl_penalty": 0.5694645643234253,
+        "solved_count": 0,
+        "total_count": 24,
+        "mean_step_reward": 0.0,
+        "source": "deterministic_canonical_seed_9042",
+        "fingerprint": "284e05356645f211"
+      },
+      "ood_extrapolation": {
+        "accuracy": 0.0,
+        "mean_ce_loss": 9.380812644958496,
+        "mean_ponder_cost": 3.3002066612243652,
+        "mdl_penalty": 0.5694645643234253,
+        "solved_count": 0,
+        "total_count": 24,
+        "mean_step_reward": 0.0,
+        "source": "deterministic_canonical_seed_9042",
+        "fingerprint": "f1eb1296d5182695"
+      }
+    }
+  },
+  "final_external_eval": {
+    "overall_accuracy": 0.0729,
+    "external_accuracy": 0.0556,
+    "ood_accuracy": 0.125,
+    "total_solved": 7,
+    "total_count": 96,
+    "suite_fingerprint": "5c7733b38cc38fb0",
+    "suites": {
+      "dm_mathematics": {
+        "accuracy": 0.0,
+        "mean_ce_loss": 1.1200231313705444,
+        "mean_ponder_cost": 2.8640151023864746,
+        "mdl_penalty": 0.5859634280204773,
+        "solved_count": 0,
+        "total_count": 24,
+        "mean_step_reward": 0.0,
+        "source": "deterministic_canonical_seed_9042",
+        "fingerprint": "5eea53f4109d786e"
+      },
+      "gsm8k_symbolic": {
+        "accuracy": 0.0,
+        "mean_ce_loss": 3.8191230297088623,
+        "mean_ponder_cost": 2.8005638122558594,
+        "mdl_penalty": 0.5859634280204773,
+        "solved_count": 0,
+        "total_count": 24,
+        "mean_step_reward": 0.0,
+        "source": "deterministic_canonical_seed_9042",
+        "fingerprint": "39ebd912a817350b"
+      },
+      "olympiad_algebra": {
+        "accuracy": 0.16666666666666666,
+        "mean_ce_loss": 0.8247900605201721,
+        "mean_ponder_cost": 2.804866313934326,
+        "mdl_penalty": 0.5859634280204773,
+        "solved_count": 4,
+        "total_count": 24,
+        "mean_step_reward": 0.1667,
+        "source": "deterministic_canonical_seed_9042",
+        "fingerprint": "284e05356645f211"
+      },
+      "ood_extrapolation": {
+        "accuracy": 0.125,
+        "mean_ce_loss": 1.7645357847213745,
+        "mean_ponder_cost": 2.863833427429199,
+        "mdl_penalty": 0.5859634280204773,
+        "solved_count": 3,
+        "total_count": 24,
+        "mean_step_reward": 0.125,
+        "source": "deterministic_canonical_seed_9042",
+        "fingerprint": "f1eb1296d5182695"
+      }
+    }
+  },
+  "curriculum_summary": {
+    "arith_tree": {
+      "total_attempts": 47,
+      "mean_solve_ema": 0.063,
+      "mean_progress": 0.7182
+    },
+    "modular_ring": {
+      "total_attempts": 58,
+      "mean_solve_ema": 0.132,
+      "mean_progress": 0.5993
+    },
+    "linear_eq": {
+      "total_attempts": 52,
+      "mean_solve_ema": 0.111,
+      "mean_progress": 1.3195
+    },
+    "symbolic_calc": {
+      "total_attempts": 47,
+      "mean_solve_ema": 0.187,
+      "mean_progress": 0.8329
+    },
+    "tropical_dp": {
+      "total_attempts": 45,
+      "mean_solve_ema": 0.003,
+      "mean_progress": 0.9701
+    },
+    "custom_game": {
+      "total_attempts": 71,
+      "mean_solve_ema": 0.228,
+      "mean_progress": 0.3536
+    }
+  },
+  "eval_card_summary": {
+    "baseline_external_accuracy": 0.0,
+    "final_external_accuracy": 0.0556,
+    "external_accuracy_gain": 0.0556,
+    "baseline_ood_accuracy": 0.0,
+    "final_ood_accuracy": 0.125,
+    "ood_accuracy_gain": 0.125,
+    "baseline_overall_accuracy": 0.0,
+    "final_overall_accuracy": 0.0729,
+    "overall_accuracy_gain": 0.0729,
+    "heldout_accuracy": 0.1875,
+    "heldout_ce_loss": 0.9917,
+    "suite_fingerprint": "5c7733b38cc38fb0"
+  },
+  "history": [
+    {
+      "generation": 1,
+      "global_step": 200,
+      "lr": 0.0017981,
+      "mean_train_ce": 1.5609,
+      "heldout_acc": 0.1875,
+      "heldout_ce": 0.9917,
+      "ponder": 2.863,
+      "promoted": true,
+      "wake_wins": 2,
+      "episodes": 2,
+      "lemmas": 0,
+      "nan_skips": 0,
+      "gen_seconds": 263.51,
+      "external_acc": 0.0556,
+      "ood_acc": 0.125
+    },
+    {
+      "generation": 2,
+      "global_step": 400,
+      "lr": 0.0017315,
+      "mean_train_ce": 0.7491,
+      "heldout_acc": 0.1042,
+      "heldout_ce": 0.8491,
+      "ponder": 2.334,
+      "promoted": false,
+      "wake_wins": 1,
+      "episodes": 3,
+      "lemmas": 1,
+      "nan_skips": 0,
+      "gen_seconds": 318.03,
+      "external_acc": 0.0556,
+      "ood_acc": 0.125
+    },
+    {
+      "generation": 3,
+      "global_step": 600,
+      "lr": 0.0015771,
+      "mean_train_ce": 0.8327,
+      "heldout_acc": 0.1042,
+      "heldout_ce": 1.1923,
+      "ponder": 2.319,
+      "promoted": false,
+      "wake_wins": 3,
+      "episodes": 6,
+      "lemmas": 3,
+      "nan_skips": 0,
+      "gen_seconds": 248.53
+    },
+    {
+      "generation": 4,
+      "global_step": 800,
+      "lr": 0.0013529,
+      "mean_train_ce": 0.9478,
+      "heldout_acc": 0.0833,
+      "heldout_ce": 1.1113,
+      "ponder": 2.392,
+      "promoted": false,
+      "wake_wins": 5,
+      "episodes": 11,
+      "lemmas": 4,
+      "nan_skips": 0,
+      "gen_seconds": 282.81,
+      "external_acc": 0.0556,
+      "ood_acc": 0.125
+    },
+    {
+      "generation": 5,
+      "global_step": 1000,
+      "lr": 0.0010847,
+      "mean_train_ce": 0.9861,
+      "heldout_acc": 0.1042,
+      "heldout_ce": 1.2755,
+      "ponder": 2.284,
+      "promoted": false,
+      "wake_wins": 2,
+      "episodes": 13,
+      "lemmas": 8,
+      "nan_skips": 0,
+      "gen_seconds": 249.19
+    },
+    {
+      "generation": 6,
+      "global_step": 1200,
+      "lr": 0.0008035,
+      "mean_train_ce": 0.8195,
+      "heldout_acc": 0.125,
+      "heldout_ce": 1.2431,
+      "ponder": 2.49,
+      "promoted": false,
+      "wake_wins": 4,
+      "episodes": 17,
+      "lemmas": 10,
+      "nan_skips": 0,
+      "gen_seconds": 275.83,
+      "external_acc": 0.0556,
+      "ood_acc": 0.125
+    },
+    {
+      "generation": 7,
+      "global_step": 1400,
+      "lr": 0.0005418,
+      "mean_train_ce": 0.7864,
+      "heldout_acc": 0.1042,
+      "heldout_ce": 1.3832,
+      "ponder": 2.33,
+      "promoted": false,
+      "wake_wins": 3,
+      "episodes": 20,
+      "lemmas": 14,
+      "nan_skips": 0,
+      "gen_seconds": 249.04
+    },
+    {
+      "generation": 8,
+      "global_step": 1600,
+      "lr": 0.0003297,
+      "mean_train_ce": 0.6496,
+      "heldout_acc": 0.1042,
+      "heldout_ce": 1.1981,
+      "ponder": 2.444,
+      "promoted": false,
+      "wake_wins": 6,
+      "episodes": 26,
+      "lemmas": 16,
+      "nan_skips": 0,
+      "gen_seconds": 289.79,
+      "external_acc": 0.0556,
+      "ood_acc": 0.125
+    },
+    {
+      "generation": 9,
+      "global_step": 1800,
+      "lr": 0.0001918,
+      "mean_train_ce": 0.6443,
+      "heldout_acc": 0.125,
+      "heldout_ce": 1.1785,
+      "ponder": 2.498,
+      "promoted": false,
+      "wake_wins": 6,
+      "episodes": 32,
+      "lemmas": 16,
+      "nan_skips": 0,
+      "gen_seconds": 256.16
+    },
+    {
+      "generation": 10,
+      "global_step": 2000,
+      "lr": 0.000144,
+      "mean_train_ce": 0.7025,
+      "heldout_acc": 0.125,
+      "heldout_ce": 1.0555,
+      "ponder": 2.531,
+      "promoted": false,
+      "wake_wins": 9,
+      "episodes": 41,
+      "lemmas": 17,
+      "nan_skips": 0,
+      "gen_seconds": 288.98,
+      "external_acc": 0.0556,
+      "ood_acc": 0.125
+    }
+  ]
+}

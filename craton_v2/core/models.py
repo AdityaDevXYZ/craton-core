@@ -3,6 +3,7 @@ import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
 
 from .geometry import MixedCurvatureSpace, apply_rope
 from .algebra import CliffordGeometricLayer, TropicalBellmanLayer
@@ -42,6 +43,7 @@ class CratonV2Config:
     fast_weight_chunk_size: int = 32
     tropical_groups: int | None = None
     residual_scale: float | None = None
+    gradient_checkpointing: bool = False
 
 
 class CausalSelfAttention(nn.Module):
@@ -189,11 +191,12 @@ class CratonV2Model(nn.Module):
 
     def mdl_complexity_penalty(self) -> torch.Tensor:
         """Differentiable MDL proxy L(H): normalized log-scale weight codelength penalty."""
-        total = torch.tensor(0.0, device=self.token_emb.weight.device)
+        total = torch.zeros((), device=self.token_emb.weight.device, dtype=torch.float32)
         count = 0
         for name, p in self.named_parameters():
             if p.requires_grad and "token_emb" not in name and p.ndim >= 2:
-                total = total + torch.log1p((p * p) * 100.0).mean()
+                p32 = p.float()
+                total = total + torch.log1p((p32 * p32) * 100.0).mean()
                 count += 1
         return total / max(1, count)
 
@@ -218,8 +221,12 @@ class CratonV2Model(nn.Module):
         ponder_costs = []
         ponder_kls = []
         energy_drifts = []
+        use_ckpt = self.training and self.cfg.gradient_checkpointing and torch.is_grad_enabled()
         for block in self.blocks:
-            x, stats = block(x)
+            if use_ckpt:
+                x, stats = checkpoint(block, x, use_reentrant=False)
+            else:
+                x, stats = block(x)
             ponder_costs.append(stats["ponder_cost"])
             ponder_kls.append(stats["ponder_kl"])
             energy_drifts.append(stats["energy_drift"])
@@ -227,14 +234,14 @@ class CratonV2Model(nn.Module):
         logits = self.lm_head(self.norm_f(x))
         out: dict[str, torch.Tensor] = {
             "logits": logits,
-            "ponder_cost": torch.stack(ponder_costs).mean(),
-            "ponder_kl": torch.stack(ponder_kls).mean(),
-            "energy_drift": torch.stack(energy_drifts).mean(),
+            "ponder_cost": torch.stack(ponder_costs).float().mean(),
+            "ponder_kl": torch.stack(ponder_kls).float().mean(),
+            "energy_drift": torch.stack(energy_drifts).float().mean(),
         }
 
         if targets is not None:
             ce_loss = F.cross_entropy(
-                logits.reshape(-1, logits.size(-1)),
+                logits.float().reshape(-1, logits.size(-1)),
                 targets.reshape(-1),
                 ignore_index=ignore_index,
             )
@@ -247,7 +254,6 @@ class CratonV2Model(nn.Module):
             out["ce_loss"] = ce_loss
             out["mdl_penalty"] = mdl_pen
             out["loss"] = total_loss
-
         return out
 
     @torch.no_grad()

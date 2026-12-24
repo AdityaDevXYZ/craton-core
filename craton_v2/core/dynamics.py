@@ -187,16 +187,16 @@ class SymplecticHamiltonianBlock(nn.Module):
             remaining = remaining * (1.0 - halt_prob)
 
         # PonderNet KL(p_halt || truncated_geometric_prior) prevents collapse to 1.0 step
-        p_dist = torch.stack(step_probs, dim=-1).clamp(min=1e-6)
-        p_dist = p_dist / p_dist.sum(dim=-1, keepdim=True)
-        prior = self.ponder_prior.to(device=x.device, dtype=x.dtype).view(1, 1, -1)
+        p_dist = torch.stack(step_probs, dim=-1).float().clamp(min=1e-6)
+        p_dist = p_dist / p_dist.sum(dim=-1, keepdim=True).clamp(min=1e-6)
+        prior = self.ponder_prior.to(device=x.device, dtype=torch.float32).view(1, 1, -1)
         ponder_kl = (p_dist * (torch.log(p_dist) - torch.log(prior))).sum(dim=-1).mean()
 
         out = x + self.readout(acc_state)
         if return_stats:
             return out, {
-                "ponder_cost": ponder_cost.mean(),
+                "ponder_cost": ponder_cost.float().mean(),
                 "ponder_kl": ponder_kl,
-                "energy_drift": (e_last - e_init).abs().mean(),
+                "energy_drift": (e_last.float() - e_init.float()).abs().mean(),
             }
         return out

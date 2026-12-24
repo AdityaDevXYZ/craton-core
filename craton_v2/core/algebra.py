@@ -169,19 +169,21 @@ class TropicalBellmanLayer(nn.Module):
 
     def tropical_max_plus(self, x: torch.Tensor, W: torch.Tensor, hard: bool = False) -> torch.Tensor:
         """Compute y_i = max_j (W_{ij} + x_j) exactly (hard=True) or via smooth LogSumExp."""
-        sums = x.unsqueeze(-2) + W
+        orig_dtype = x.dtype
+        sums = x.float().unsqueeze(-2) + W.float()
         if hard:
-            return sums.max(dim=-1).values
-        tau = self.tau
-        return tau * torch.logsumexp(sums / tau, dim=-1)
+            return sums.max(dim=-1).values.to(orig_dtype)
+        tau = self.tau.float()
+        return (tau * torch.logsumexp(sums / tau, dim=-1)).to(orig_dtype)
 
     def tropical_min_plus(self, x: torch.Tensor, W: torch.Tensor, hard: bool = False) -> torch.Tensor:
         """Compute y_i = min_j (W_{ij} + x_j) exactly (hard=True) or via smooth -LogSumExp(-.)."""
-        sums = x.unsqueeze(-2) + W
+        orig_dtype = x.dtype
+        sums = x.float().unsqueeze(-2) + W.float()
         if hard:
-            return sums.min(dim=-1).values
-        tau = self.tau
-        return -tau * torch.logsumexp(-sums / tau, dim=-1)
+            return sums.min(dim=-1).values.to(orig_dtype)
+        tau = self.tau.float()
+        return (-tau * torch.logsumexp(-sums / tau, dim=-1)).to(orig_dtype)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         B, T, D = x.shape

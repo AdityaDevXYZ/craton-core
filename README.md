@@ -26,12 +26,15 @@ Craton v2 replaces flat Euclidean static-weight Transformers with a modular, exp
    - **Bidirectional DreamCoder Wake-Sleep + VSA Conditioning**: Compresses recurring symbolic AST subtrees into atomic tokenizer macros (`<Mk>`), conditions prompts with high-relevance VSA analog recall (`CTX` + `LIB`), and consolidates weights with Elastic Weight Consolidation.
    - **Gödel Proof-Gated Self-Update**: Rejects and rolls back any candidate update that fails to strictly improve verified held-out accuracy, step reward, or MDL/compute efficiency.
 
+6. **External Math Benchmarks & Versioned Eval Cards (`craton_v2/benchmarks/`)**
+   Standardized evaluation suites (`dm_mathematics`, `gsm8k_symbolic`, `olympiad_algebra`, and `ood_extrapolation`) plus SHA-1-versioned `.pt` checkpoints, `checkpoint_manifest.json`, and `EVAL_CARD.md` / `eval_card.json` scorecards (`craton_v2/experiments/latest_kaggle_eval_card.md`).
+
 ## Quick Start
 ```bash
 # Install dependencies
 pip install -r requirements.txt
 
-# Run all 19 mathematical invariant, Phase 2, and API tests
+# Run all 25 mathematical invariant, Phase 2, and Phase 3 GPU-scale tests
 pytest -v
 
 # Run Phase 2 closed-loop 3-seed Tiers 3-5 ablation shootout
@@ -42,7 +45,16 @@ python craton_server.py
 ```
 
 ## Cloud GPU Scaling (Kaggle)
-Run `train_craton_v2_kaggle.py` on Kaggle T4/P100 GPUs to scale the Craton v2 Math-Physics Core (`d_model=256`, `n_layers=6`, `symplectic_steps=6`) with bidirectional macros, VSA conditioning, step verification, and Gödel checkpoint promotion.
+Push, monitor, and download GPU runs on Kaggle (`NvidiaTeslaT4`) via `kaggle_runner.py` and `train_craton_v2_kaggle.py` using `fp16`/BF16-safe Lorentz/FFT/Delta-Rule numerics, gradient checkpointing, and cosine+warmup scheduling:
+```bash
+python kaggle_runner.py run \
+  --slug craton-v2-math-mega-brain-gpu \
+  --title "Craton v2 Math Mega-Brain GPU" \
+  --kernel-type script \
+  --machine-shape NvidiaTeslaT4 \
+  --amp fp16 --grad-checkpoint
+```
+Latest verified Tesla T4 run (`8,471,108` params, `nan_skips=0`): External Accuracy `0.0% -> 5.6%` (`olympiad_algebra` `16.7%`), OOD Extrapolation `0.0% -> 12.5%`, Held-Out Accuracy `0.0% -> 18.8%`, `41` VSA episodes, and `17` MDL lemmas (`452.0` bits saved).
 
 ## Roadmap
-See [ROADMAP.md](ROADMAP.md) for the complete roadmap—Phase 1 & Phase 2 completed; Phase 3 (Kaggle GPU Scale-Up & External Benchmarks) next up.
+See [ROADMAP.md](ROADMAP.md) for the complete roadmap—Phases 1, 2 & 3 completed; Phase 4 (World 2: Systems & Code + Hybrid 7B Bridge) next up.

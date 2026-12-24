@@ -41,11 +41,11 @@ class DeltaRuleFastWeights(nn.Module):
         B, T, _ = x.shape
         H, d = self.n_heads, self.d_head
         h = self.norm(x)
-        q = F.normalize(self.q_proj(h).view(B, T, H, d), p=2, dim=-1, eps=1e-6).transpose(1, 2)
-        k = F.normalize(self.k_proj(h).view(B, T, H, d), p=2, dim=-1, eps=1e-6).transpose(1, 2)
-        v = self.v_proj(h).view(B, T, H, d).transpose(1, 2)
-        eta = torch.sigmoid(self.eta_proj(h)).transpose(1, 2).unsqueeze(-1)  # (B, H, T, 1)
-        lam = torch.sigmoid(self.decay_proj(h) + 2.0).transpose(1, 2)  # (B, H, T)
+        q = F.normalize(self.q_proj(h).float().view(B, T, H, d), p=2, dim=-1, eps=1e-6).transpose(1, 2)
+        k = F.normalize(self.k_proj(h).float().view(B, T, H, d), p=2, dim=-1, eps=1e-6).transpose(1, 2)
+        v = self.v_proj(h).float().view(B, T, H, d).transpose(1, 2)
+        eta = torch.sigmoid(self.eta_proj(h).float()).transpose(1, 2).unsqueeze(-1)  # (B, H, T, 1)
+        lam = torch.sigmoid(self.decay_proj(h).float() + 2.0).transpose(1, 2)  # (B, H, T)
         return q, k, v, eta, lam
 
     def forward_sequential(
@@ -55,7 +55,11 @@ class DeltaRuleFastWeights(nn.Module):
         B, T, D = x.shape
         H, d = self.n_heads, self.d_head
         q, k, v, eta, lam = self._prepare_qkv(x)
-        W = torch.zeros(B, H, d, d, device=x.device, dtype=x.dtype) if state is None else state.clone()
+        W = (
+            torch.zeros(B, H, d, d, device=x.device, dtype=torch.float32)
+            if state is None
+            else state.float().clone()
+        )
 
         outputs = []
         for t in range(T):
@@ -71,20 +75,24 @@ class DeltaRuleFastWeights(nn.Module):
             y_t = torch.matmul(W, q_t.unsqueeze(-1)).squeeze(-1)
             outputs.append(y_t)
 
-        out = torch.stack(outputs, dim=2).transpose(1, 2).contiguous().view(B, T, D)
-        return x + self.out_proj(out), W
+        out = torch.stack(outputs, dim=2).transpose(1, 2).contiguous().view(B, T, D).to(x.dtype)
+        return x + self.out_proj(out), W.to(x.dtype)
 
     def forward(
         self, x: torch.Tensor, state: torch.Tensor | None = None
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Exact Chunkwise WY Parallel Delta-Rule forward pass."""
+        """Exact Chunkwise WY Parallel Delta-Rule forward pass (float32-safe under AMP)."""
         B, T, D = x.shape
         H, d = self.n_heads, self.d_head
         if T <= 4 or self.chunk_size == 1:
             return self.forward_sequential(x, state=state)
 
         q, k, v, eta, lam = self._prepare_qkv(x)
-        W = torch.zeros(B, H, d, d, device=x.device, dtype=x.dtype) if state is None else state
+        W = (
+            torch.zeros(B, H, d, d, device=x.device, dtype=torch.float32)
+            if state is None
+            else state.float()
+        )
 
         chunk_outputs = []
         for start in range(0, T, self.chunk_size):
@@ -113,9 +121,7 @@ class DeltaRuleFastWeights(nn.Module):
             R = eta_c * (v_c - torch.exp(cum_log_prev).unsqueeze(-1) * W0_k)
 
             eye = torch.eye(c_len, device=x.device, dtype=torch.float32).view(1, 1, c_len, c_len)
-            U = torch.linalg.solve_triangular(
-                eye + A.float(), R.float(), upper=False, unitriangular=True
-            ).to(x.dtype)
+            U = torch.linalg.solve_triangular(eye + A, R, upper=False, unitriangular=True)
 
             diff_out = (cum_log.unsqueeze(-1) - cum_log.unsqueeze(-2)).clamp(max=0.0)
             decay_out = torch.where(mask_lower, torch.exp(diff_out), torch.zeros_like(diff_out))
@@ -129,24 +135,26 @@ class DeltaRuleFastWeights(nn.Module):
             scale_end = torch.exp((cum_log[..., -1:] - cum_log).clamp(max=0.0)).unsqueeze(-1)
             W = gamma_end * W + torch.matmul((U * scale_end).transpose(-1, -2), k_c)
 
-        out = torch.cat(chunk_outputs, dim=2).transpose(1, 2).contiguous().view(B, T, D)
-        return x + self.out_proj(out), W
+        out = torch.cat(chunk_outputs, dim=2).transpose(1, 2).contiguous().view(B, T, D).to(x.dtype)
+        return x + self.out_proj(out), W.to(x.dtype)
 
 
 def circular_convolve(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
-    """HRR circular convolution binding a (*) b via real FFT."""
+    """HRR circular convolution binding a (*) b via real FFT (float32-safe for AMP/CUDA)."""
+    orig_dtype = a.dtype
     dim = a.shape[-1]
-    fa = torch.fft.rfft(a, n=dim, dim=-1)
-    fb = torch.fft.rfft(b, n=dim, dim=-1)
-    return torch.fft.irfft(fa * fb, n=dim, dim=-1)
+    fa = torch.fft.rfft(a.float(), n=dim, dim=-1)
+    fb = torch.fft.rfft(b.float(), n=dim, dim=-1)
+    return torch.fft.irfft(fa * fb, n=dim, dim=-1).to(orig_dtype)
 
 
 def circular_correlate(a: torch.Tensor, c: torch.Tensor) -> torch.Tensor:
-    """Approximate unbinding a (#) c = inv(a) (*) c via FFT conjugate correlation."""
+    """Approximate unbinding a (#) c = inv(a) (*) c via FFT conjugate correlation (float32-safe)."""
+    orig_dtype = a.dtype
     dim = a.shape[-1]
-    fa = torch.fft.rfft(a, n=dim, dim=-1)
-    fc = torch.fft.rfft(c, n=dim, dim=-1)
-    return torch.fft.irfft(torch.conj(fa) * fc, n=dim, dim=-1)
+    fa = torch.fft.rfft(a.float(), n=dim, dim=-1)
+    fc = torch.fft.rfft(c.float(), n=dim, dim=-1)
+    return torch.fft.irfft(torch.conj(fa) * fc, n=dim, dim=-1).to(orig_dtype)
 
 
 class VSABindingLayer(nn.Module):
@@ -175,23 +183,23 @@ class VSABindingLayer(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         B, T, D = x.shape
         h = self.norm(x)
-        role = F.normalize(self.role_proj(h), p=2, dim=-1, eps=1e-6) * math.sqrt(D)
-        filler = self.filler_proj(h)
+        role = F.normalize(self.role_proj(h).float(), p=2, dim=-1, eps=1e-6) * math.sqrt(D)
+        filler = self.filler_proj(h).float()
         bound = circular_convolve(role, filler)
 
         # Length-invariant decayed holographic bundle: M[t, s] = gamma^(t - s) for s <= t
-        idx = torch.arange(T, device=x.device, dtype=x.dtype)
+        idx = torch.arange(T, device=x.device, dtype=torch.float32)
         dist = (idx.unsqueeze(1) - idx.unsqueeze(0)).clamp(min=0.0)
         mask_lower = torch.tril(torch.ones(T, T, device=x.device, dtype=torch.bool), diagonal=0)
-        M = torch.where(mask_lower, self.gamma ** dist, torch.zeros_like(dist))
+        M = torch.where(mask_lower, self.gamma.float() ** dist, torch.zeros_like(dist))
         # Normalize each row by L2 norm so bundle variance stays unit-invariant at any length T
         row_norm = torch.sqrt((M * M).sum(dim=-1, keepdim=True).clamp(min=1e-6))
         M_norm = M / row_norm
 
         bundle = torch.matmul(M_norm, bound)
-        query_role = F.normalize(self.query_proj(h), p=2, dim=-1, eps=1e-6) * math.sqrt(D)
+        query_role = F.normalize(self.query_proj(h).float(), p=2, dim=-1, eps=1e-6) * math.sqrt(D)
         retrieved = circular_correlate(query_role, bundle)
-        return x + self.out_proj(retrieved / math.sqrt(D))
+        return x + self.out_proj((retrieved / math.sqrt(D)).to(x.dtype))
 
 
 class EpisodicVSABank:
