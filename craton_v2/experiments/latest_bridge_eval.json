@@ -1,0 +1,24 @@
+{
+  "backend": "deterministic_planner",
+  "math_verified": 4,
+  "math_total": 4,
+  "math_accuracy": 1.0,
+  "code_verified": 2,
+  "code_total": 4,
+  "code_accuracy": 0.5,
+  "code_safe_rate": 1.0,
+  "combined_accuracy": 0.75,
+  "vsa_episodes": 6,
+  "mdl_lemmas": 0,
+  "conjecture_verified": true,
+  "conjecture_badge": "VERIFIED [SYMPY CONJECTURE: 3/6 PROVEN]",
+  "sleep_after_eval": {
+    "total_episodes": 7,
+    "new_lemmas": [
+      "LEMMA_0",
+      "LEMMA_1"
+    ],
+    "total_lemmas": 2,
+    "total_mdl_savings_bits": 6.0
+  }
+}

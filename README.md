@@ -28,19 +28,26 @@ Craton v2 replaces flat Euclidean static-weight Transformers with a modular, exp
 
 6. **External Math Benchmarks & Versioned Eval Cards (`craton_v2/benchmarks/`)**
    Standardized evaluation suites (`dm_mathematics`, `gsm8k_symbolic`, `olympiad_algebra`, and `ood_extrapolation`) plus SHA-1-versioned `.pt` checkpoints, `checkpoint_manifest.json`, and `EVAL_CARD.md` / `eval_card.json` scorecards (`craton_v2/experiments/latest_kaggle_eval_card.md`).
+7. **World 2 — Sandboxed Systems & Algorithmic Code (`craton_v2/code_world/`)**
+   Isolated C11 (`gcc -std=c11 -O1 -Wall -Wextra -Werror -pedantic`) and AST-allowlisted Python verification with `ConstitutionalValidator` firewall, stripped env, POSIX `rlimit` CPU/RAM/FSIZE/CORE caps, and seeded property-based tests across `c_arithmetic_bits`, `c_arrays_memory`, `py_algorithms`, and `py_systems_parser`.
+8. **Hybrid `Qwen2.5-7B` + Craton v2 Neuro-Symbolic Bridge (`craton_v2/bridge/`)**
+   `HybridNeuroSymbolicCortex` connects `QwenLoRABackend` (`train_lora_kaggle.py` / `generate_lora_kaggle.py`), `CratonCoreBackend`, or `RuleGuidedPlannerBackend` with SymPy step verification, `ConjectureEngine`, `SandboxedCodeVerifier`, self-repair feedback rounds, and verified-only `EpisodicVSABank` + MDL consolidation.
 
 ## Quick Start
 ```bash
 # Install dependencies
 pip install -r requirements.txt
 
-# Run all 25 mathematical invariant, Phase 2, and Phase 3 GPU-scale tests
+# Run all 31 mathematical invariant, Phase 2, Phase 3 GPU-scale, and Phase 4 Code/Bridge tests
 pytest -v
 
 # Run Phase 2 closed-loop 3-seed Tiers 3-5 ablation shootout
 python -m craton_v2.experiments.math_shootout --suite phase2
 
-# Run Craton v2 Omni-Dashboard (/challenge, /verify, /steps, /conjecture, /evolve)
+# Run Phase 4 3-seed Math -> Code continual transfer benchmark
+python -m craton_v2.experiments.cross_world_transfer
+
+# Run Craton v2 Omni-Dashboard (/challenge, /verify, /steps, /conjecture, /code, /verify-code, /bridge, /evolve)
 python craton_server.py
 ```
 
@@ -57,4 +64,4 @@ python kaggle_runner.py run \
 Latest verified Tesla T4 run (`8,471,108` params, `nan_skips=0`): External Accuracy `0.0% -> 5.6%` (`olympiad_algebra` `16.7%`), OOD Extrapolation `0.0% -> 12.5%`, Held-Out Accuracy `0.0% -> 18.8%`, `41` VSA episodes, and `17` MDL lemmas (`452.0` bits saved).
 
 ## Roadmap
-See [ROADMAP.md](ROADMAP.md) for the complete roadmap—Phases 1, 2 & 3 completed; Phase 4 (World 2: Systems & Code + Hybrid 7B Bridge) next up.
+See [ROADMAP.md](ROADMAP.md) for the complete roadmap—Phases 1, 2, 3 & 4 completed; Phase 5 (Persistence, Packaging, CI/CD & Production Hardening) next up.

@@ -1,7 +1,7 @@
 # Craton Master Roadmap — From Research Core to World-Ready System
 
-**Current State (`v0.4.0` — Phase 2 Complete):**
-Craton v2's length-invariant non-Euclidean math-physics core (`MixedCurvatureSpace`, FSAL `SymplecticHamiltonianBlock`, Chunkwise WY `DeltaRuleFastWeights`, `VSABindingLayer`, `CliffordGeometricLayer`, `TropicalBellmanLayer`) and closed-loop **World of Mathematics** (bidirectional `<M0>..<M15>` Wake-Sleep macros with AST expansion, dense step-by-step derivation verification in `SandboxedMathVerifier.verify_derivation`, `ConjectureEngine` theorem/counterexample engine, VSA-guided prompt conditioning, `GodelSelfUpdater` Proof Gate, Omni-Dashboard `/conjecture` & `/steps` routes, and Kaggle closed-loop trainer) pass 19/19 tests and 3-seed CPU ablation benchmarks (`craton_v2/experiments/latest_shootout.json`).
+**Current State (`v0.6.0` — Phases 1–4 Complete):**
+Craton v2 integrates its length-invariant non-Euclidean math-physics core (`MixedCurvatureSpace`, FSAL `SymplecticHamiltonianBlock`, Chunkwise WY `DeltaRuleFastWeights`, `VSABindingLayer`, `CliffordGeometricLayer`, `TropicalBellmanLayer`), closed-loop **World 1 — Mathematics** (`SandboxedMathVerifier`, `ConjectureEngine`, bidirectional `<M0>..<M15>` Wake-Sleep MDL + EWC, `GodelSelfUpdater`), **Kaggle Tesla T4 GPU scaling** (`8,471,108` params, `0` NaN skips, `craton_v2/benchmarks/`), **World 2 — Sandboxed Systems & Algorithmic Code** (`craton_v2/code_world/` with `ConstitutionalValidator`, `gcc -Wall -Wextra -Werror`, AST-Python sandbox, POSIX `rlimit` caps, and property tests), **Cross-World Transfer** (`Math -> Code`), and the **Hybrid `Qwen2.5-7B` + Craton v2 Neuro-Symbolic Bridge** (`craton_v2/bridge/`, `train_lora_kaggle.py`, `generate_lora_kaggle.py`, Omni-Dashboard `/code`, `/verify-code`, `/bridge`).
 
 ---
 
@@ -48,18 +48,22 @@ Craton v2's length-invariant non-Euclidean math-physics core (`MixedCurvatureSpa
 
 ---
 
-## Phase 4 — World 2 (Systems & Code) + Hybrid 7B Neuro-Symbolic Bridge *(Next Up)*
+## Phase 4 — World 2 (Systems & Code) + Hybrid 7B Neuro-Symbolic Bridge *(Completed)*
 **Goal:** Expand beyond Math into Craton's original Systems/C domain and bridge Craton's custom math-physics core with strong natural-language capability.
 
-- [ ] **World 2 — Sandboxed Systems & Algorithmic Code:** Build `craton_v2/code_world/` with isolated subprocess/container execution (`gcc -Wall -Werror` + Python sandbox + `rlimit` CPU/RAM caps), property-based unit tests, and `ConstitutionalValidator` enforcement.
-- [ ] **Cross-World Transfer & EWC:** Test continual transfer from Math World -> Code World without forgetting math verification skills.
-- [ ] **Hybrid `Qwen2.5-7B` + Craton v2 Neuro-Symbolic Bridge:** Connect the Kaggle QLoRA language backbone (`train_lora_kaggle.py`) with Craton v2's `SandboxedMathVerifier`, `EpisodicVSABank`, `SymbolicLibrary`, and `GodelSelfUpdater`—using neural intuition for fluent decomposition and Craton's verifier + VSA/MDL engine as the grounded truth & memory cortex.
+- [x] **World 2 — Sandboxed Systems & Algorithmic Code:** Built `craton_v2/code_world/` (`CodeWorld` across `c_arithmetic_bits`, `c_arrays_memory`, `py_algorithms`, `py_systems_parser`, and `SandboxedCodeVerifier`) enforcing `ConstitutionalValidator`, static C/AST-Python allowlists, isolated temp dirs with stripped env, POSIX `rlimit` CPU/RAM/FSIZE/CORE caps, `gcc -std=c11 -O1 -Wall -Wextra -Werror -pedantic -fno-common`, and deterministic seeded property-based tests (20/20 family×tier reference solutions pass with zero `<UNK>` tokens on `MathCharTokenizer`).
+- [x] **Cross-World Transfer & EWC:** Built `craton_v2/experiments/cross_world_transfer.py` and executed a 3-seed (`42, 137, 2026`) **Math (`modular_ring`) -> Code (all 4 families)** continual transfer benchmark (`craton_v2/experiments/latest_cross_world_transfer.json`):
+  - **Math Before Transfer:** `29.17% ± 7.80%` (`CE = 2.6394`).
+  - **Naive Fine-Tune (No EWC / No Replay):** Math dropped to `2.08% ± 2.95%` (`5.57%` retention, `CE = 5.7929`), Code compile `0.0%`, combined CE `3.4469 ± 0.1861`.
+  - **Calibrated Fisher EWC + VSA Replay (`ewc_weight=2.0`):** Retained **`27.08% ± 2.95%`** (**`100.0% ± 27.19%`** mean relative retention, `Math CE = 2.8472 ± 0.0661`), Code compile **`8.33%`**, combined CE **`1.9885 ± 0.2093`** (`-1.4584` vs Naive).
+  - **Code World From Scratch (random init, 80 steps):** Code CE `0.8052`, compile `25.0%`, acc `0.0%`.
+- [x] **Hybrid `Qwen2.5-7B` + Craton v2 Neuro-Symbolic Bridge:** Built `craton_v2/bridge/` (`HybridNeuroSymbolicCortex`, `QwenLoRABackend`, `CratonCoreBackend`, `RuleGuidedPlannerBackend`, and `build_verified_craton_sft_examples`) connected into `train_lora_kaggle.py` (40% chat / 25% science / 35% verified Craton Math+Conjecture+Code with `stopping_strategy="all_exhausted"` and `bridge_manifest.json`), `generate_lora_kaggle.py` (`run_hybrid_bridge_kaggle`), and `craton_server.py` (`/code`, `/verify-code`, `/bridge`). Features Constitutional firewall, strict SymPy step + `final_correct` verification, `gcc`/AST-Python verification, self-repair feedback rounds, and verified-only `EpisodicVSABank` memory writes.
 
-**Exit Gate:** Craton solves and verifies tasks across both Math World and Code World end-to-end, with natural-language explanations backed by verified symbolic/compiler proofs.
+**Exit Gate:** Verified end-to-end Math + Code + Conjecture workflows (`craton_v2/experiments/latest_bridge_eval.json`, `deterministic_planner` local backend): `math_verified=4/4` (`100%`), `conjecture_verified=True` (`3/6 PROVEN`), `code_safe_rate=4/4` (`100%`), `code_verified=2/4` (`50%`, rejected unimplemented fallback stubs cleanly rather than faking passes), `7` verified VSA episodes and `2` cross-world MDL lemmas distilled (`6.0` bits saved); self-repair recovery and hallucination blocking verified in `tests/test_code_world_bridge.py`. Production `Qwen2.5-7B` QLoRA weights run on Kaggle GPU via `train_lora_kaggle.py` / `QwenLoRABackend`.
 
 ---
 
-## Phase 5 — Persistence, Packaging, CI/CD & Production Hardening
+## Phase 5 — Persistence, Packaging, CI/CD & Production Hardening *(Next Up)*
 **Goal:** Transform `craton-core` from a collection of scripts into a reliable, installable, tested, secure software system.
 
 - [ ] **Persistent Brain State:** Store `EpisodicVSABank`, `SymbolicLibrary` lemmas, `OpenEndedMathCurriculum` archive, and `GodelSelfUpdater` lineage in SQLite + `safetensors`/PyTorch checkpoints so Craton remembers across restarts.

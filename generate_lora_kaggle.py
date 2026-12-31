@@ -74,5 +74,16 @@ def generate_lora_kaggle():
     except Exception:
         print(generated_text)
 
+def run_hybrid_bridge_kaggle(query: str, model_id: str = "Qwen/Qwen2.5-7B", adapter_path: str | None = None):
+    """Run grounded neuro-symbolic inference on Kaggle GPU using Qwen2.5-7B QLoRA + Craton v2 verifiers."""
+    from craton_v2.bridge.cortex import HybridNeuroSymbolicCortex, QwenLoRABackend
+
+    backend = QwenLoRABackend(model_id=model_id, adapter_path=adapter_path)
+    cortex = HybridNeuroSymbolicCortex(llm_backend=backend)
+    res = cortex.solve(query, max_repair_rounds=2)
+    print(res.format_text())
+    return res
+
+
 if __name__ == "__main__":
     generate_lora_kaggle()

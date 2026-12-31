@@ -12,20 +12,30 @@ from craton_v2.math_world.curriculum import MathWorld, OpenEndedMathCurriculum, 
 from craton_v2.math_world.sleep import WakeSleepConsolidator
 from craton_v2.math_world.evolution import GodelSelfUpdater, LawGenome
 from craton_v2.math_world.conjecture import AlgebraicOperator, ConjectureEngine
+from craton_v2.code_world.tasks import CodeWorld
+from craton_v2.code_world.verifier import SandboxedCodeVerifier
+from craton_v2.bridge.cortex import (
+    CratonCoreBackend,
+    HybridNeuroSymbolicCortex,
+    RuleGuidedPlannerBackend,
+)
 
 app = Flask(__name__)
 
 ROOT_DIR = Path(__file__).resolve().parent
 SHOOTOUT_PATH = ROOT_DIR / "craton_v2" / "experiments" / "latest_shootout.json"
+TRANSFER_PATH = ROOT_DIR / "craton_v2" / "experiments" / "latest_cross_world_transfer.json"
 CHECKPOINT_PATH = ROOT_DIR / "checkpoints" / "craton_v2_math.pt"
 
 
 class CratonRuntime:
-    """In-process Craton v2 Math World Engine for the Omni-Dashboard."""
+    """In-process Craton v2 Math World, Code World & Hybrid Cortex for the Omni-Dashboard."""
 
     def __init__(self):
         self.tokenizer = MathCharTokenizer()
         self.verifier = SandboxedMathVerifier()
+        self.code_world = CodeWorld(seed=42)
+        self.code_verifier = SandboxedCodeVerifier()
         self.world = MathWorld(seed=42)
         self.curriculum = OpenEndedMathCurriculum(self.world, max_complexity=5, seed=42)
         self.sleep = WakeSleepConsolidator(vsa_dim=256, ewc_weight=6.0)
@@ -47,6 +57,16 @@ class CratonRuntime:
                 self.model.load_state_dict(torch.load(CHECKPOINT_PATH, map_location="cpu", weights_only=True))
             except Exception:
                 pass
+        self.core_backend = CratonCoreBackend(self.model, self.tokenizer, label="craton_v2_core")
+        self.planner_backend = RuleGuidedPlannerBackend()
+        self.cortex = HybridNeuroSymbolicCortex(
+            llm_backend=self.planner_backend,
+            math_verifier=self.verifier,
+            code_verifier=self.code_verifier,
+            conjecture_engine=self.conjecture,
+            sleep=self.sleep,
+            godel_updater=self.updater,
+        )
         self.heldout = [self.world.sample_task(f, c) for f in self.world.FAMILIES for c in (1, 2)]
         self._bootstrapped = False
 
@@ -189,6 +209,13 @@ def status():
         except Exception:
             report_data = None
 
+    transfer_data = None
+    if TRANSFER_PATH.exists():
+        try:
+            transfer_data = json.loads(TRANSFER_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            transfer_data = None
+
     inc = RUNTIME.updater.incumbent_report
     return jsonify(
         {
@@ -226,6 +253,9 @@ def status():
             },
             "curriculum": RUNTIME.curriculum.summary(),
             "shootout": report_data,
+            "code_world_families": list(CodeWorld.FAMILIES),
+            "bridge_backend": RUNTIME.cortex.llm.backend_name,
+            "cross_world_transfer": transfer_data,
         }
     )
 
@@ -380,17 +410,76 @@ def chat():
             }
         )
 
+    # Command: /code [family] [complexity]
+    if user_message.startswith("/code"):
+        parts = user_message.split()
+        fam = parts[1] if len(parts) > 1 and parts[1] in CodeWorld.FAMILIES else None
+        comp = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 2
+        ct = RUNTIME.code_world.sample_task(family=fam, complexity=comp)
+        res = RUNTIME.cortex.solve(ct.prompt, code_task=ct, max_repair_rounds=1)
+        return jsonify(
+            {
+                "response": (
+                    f"[CODE WORLD CHALLENGE: {ct.family} | {ct.language.upper()} | Tier {ct.complexity}]\n"
+                    f"Prompt: {ct.prompt}\n"
+                    f"Signature: {ct.signature}\n"
+                    f"{res.format_text()}"
+                ),
+                "type": "terminal" if res.verified else "terminal_error",
+            }
+        )
+
+    # Command: /verify-code <c|py> || <code>
+    if user_message.startswith("/verify-code "):
+        body = user_message[len("/verify-code ") :]
+        if "||" not in body:
+            return jsonify({"response": "Usage: /verify-code <c|py> || <code>", "type": "terminal_error"})
+        lang_part, code_part = body.split("||", 1)
+        lang_key = lang_part.strip().lower()
+        lang = "python" if lang_key in ("py", "python") else ("c" if lang_key == "c" else "")
+        if not lang:
+            return jsonify({"response": "Supported languages: c, py", "type": "terminal_error"})
+        vr = RUNTIME.code_verifier.verify(code_part.strip(), language=lang)
+        return jsonify(
+            {
+                "response": (
+                    f"[SANDBOXED CODE VERIFIER | {lang.upper()}]\n"
+                    f"Safe (Constitutional + Static): {vr.is_safe}\n"
+                    f"Compiled: {vr.compiled}\n"
+                    f"Passed: {vr.is_correct} ({vr.passed_tests}/{vr.total_tests})\n"
+                    f"Reason: {vr.reason}"
+                ),
+                "type": "terminal" if (vr.is_safe and vr.compiled and vr.is_correct) else "terminal_error",
+            }
+        )
+
+    # Command: /bridge <query>
+    if user_message.startswith("/bridge "):
+        b_query = user_message[len("/bridge ") :].strip()
+        if not b_query:
+            return jsonify({"response": "Usage: /bridge <math or code query>", "type": "terminal_error"})
+        res = RUNTIME.cortex.solve(b_query, max_repair_rounds=2)
+        return jsonify(
+            {
+                "response": res.format_text(),
+                "type": "terminal" if res.verified else "chat",
+            }
+        )
+
     # Command: /help
     if user_message == "/help":
         return jsonify(
             {
                 "response": (
-                    "Craton v2 Math Lab Commands:\n"
+                    "Craton v2 Math & Code Lab Commands:\n"
                     "  /challenge [family] [tier]            - Sample a math world problem & test Craton\n"
                     "     families: arith_tree, modular_ring, linear_eq, symbolic_calc, tropical_dp, custom_game\n"
                     "  /verify <expr> == <target>            - Run AST-sandboxed SymPy equivalence proof\n"
                     "  /steps <prompt> || <steps> == <ans>   - Verify every intermediate derivation step\n"
                     "  /conjecture [c1 c2 c3 c4]             - Invent operator & prove/refute algebraic laws\n"
+                    "  /code [family] [tier]                 - Sample a C/Python Code World challenge & verify\n"
+                    "  /verify-code <c|py> || <code>         - Run Constitutional + gcc/AST sandbox verification\n"
+                    "  /bridge <query>                       - Run Hybrid Neuro-Symbolic Cortex (explain + prove)\n"
                     "  /evolve [steps]                       - Run Wake -> Verify -> Sleep MDL -> Godel cycle\n"
                     "  Or type any math prompt (e.g. EVAL (3 + 4) * 2) to query neural inference + VSA memory."
                 ),

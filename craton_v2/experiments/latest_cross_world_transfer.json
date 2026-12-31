@@ -1,0 +1,277 @@
+{
+  "experiment": "phase4_cross_world_transfer_math_to_code",
+  "seeds": [
+    42,
+    137,
+    2026
+  ],
+  "config": {
+    "d_model": 40,
+    "n_heads": 4,
+    "n_layers": 2,
+    "symplectic_steps": 2,
+    "math_steps": 120,
+    "code_steps": 80,
+    "ewc_weight": 2.0,
+    "math_eval_n": 16,
+    "code_eval_n": 4
+  },
+  "elapsed_seconds": 377.75,
+  "summary": {
+    "math_before_acc": {
+      "mean": 0.2917,
+      "std": 0.078
+    },
+    "math_before_ce": {
+      "mean": 2.6394,
+      "std": 0.1671
+    },
+    "naive_finetune": {
+      "math_after_acc": {
+        "mean": 0.0208,
+        "std": 0.0295
+      },
+      "math_after_ce": {
+        "mean": 5.7929,
+        "std": 0.3992
+      },
+      "code_after_ce": {
+        "mean": 1.1008,
+        "std": 0.5524
+      },
+      "code_compile_rate": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "code_acc": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "combined_ce": {
+        "mean": 3.4469,
+        "std": 0.1861
+      },
+      "math_retention_pct": {
+        "mean": 5.5667,
+        "std": 7.8725
+      }
+    },
+    "ewc_vsa_replay": {
+      "math_after_acc": {
+        "mean": 0.2708,
+        "std": 0.0295
+      },
+      "math_after_ce": {
+        "mean": 2.8472,
+        "std": 0.0661
+      },
+      "code_after_ce": {
+        "mean": 1.1298,
+        "std": 0.4773
+      },
+      "code_compile_rate": {
+        "mean": 0.0833,
+        "std": 0.1179
+      },
+      "code_acc": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "combined_ce": {
+        "mean": 1.9885,
+        "std": 0.2093
+      },
+      "math_retention_pct": {
+        "mean": 100.0,
+        "std": 27.1893
+      }
+    },
+    "code_scratch": {
+      "code_after_ce": {
+        "mean": 0.8052,
+        "std": 0.6662
+      },
+      "code_compile_rate": {
+        "mean": 0.25,
+        "std": 0.2041
+      },
+      "code_acc": {
+        "mean": 0.0,
+        "std": 0.0
+      }
+    }
+  },
+  "per_seed": [
+    {
+      "seed": 42,
+      "param_count": 77220,
+      "math_before": {
+        "accuracy": 0.1875,
+        "solved": 3,
+        "total": 16,
+        "ce_loss": 2.6244
+      },
+      "naive_finetune": {
+        "math_after": {
+          "accuracy": 0.0,
+          "solved": 0,
+          "total": 16,
+          "ce_loss": 6.2426
+        },
+        "code_after": {
+          "ce_loss": 0.959,
+          "safe_rate": 0.25,
+          "compile_rate": 0.0,
+          "accuracy": 0.0,
+          "solved": 0,
+          "total": 4
+        },
+        "combined_ce": 3.6008,
+        "math_retention_pct": 0.0
+      },
+      "ewc_vsa_replay": {
+        "math_after": {
+          "accuracy": 0.25,
+          "solved": 4,
+          "total": 16,
+          "ce_loss": 2.8891
+        },
+        "code_after": {
+          "ce_loss": 1.1137,
+          "safe_rate": 0.25,
+          "compile_rate": 0.25,
+          "accuracy": 0.0,
+          "solved": 0,
+          "total": 4
+        },
+        "combined_ce": 2.0014,
+        "math_retention_pct": 133.3
+      },
+      "code_scratch": {
+        "code_after": {
+          "ce_loss": 0.4374,
+          "safe_rate": 0.5,
+          "compile_rate": 0.25,
+          "accuracy": 0.0,
+          "solved": 0,
+          "total": 4
+        }
+      },
+      "ewc_fisher_tensors": 157
+    },
+    {
+      "seed": 137,
+      "param_count": 77220,
+      "math_before": {
+        "accuracy": 0.375,
+        "solved": 6,
+        "total": 16,
+        "ce_loss": 2.8512
+      },
+      "naive_finetune": {
+        "math_after": {
+          "accuracy": 0.0625,
+          "solved": 1,
+          "total": 16,
+          "ce_loss": 5.2725
+        },
+        "code_after": {
+          "ce_loss": 1.8371,
+          "safe_rate": 0.5,
+          "compile_rate": 0.0,
+          "accuracy": 0.0,
+          "solved": 0,
+          "total": 4
+        },
+        "combined_ce": 3.5548,
+        "math_retention_pct": 16.7
+      },
+      "ewc_vsa_replay": {
+        "math_after": {
+          "accuracy": 0.25,
+          "solved": 4,
+          "total": 16,
+          "ce_loss": 2.7539
+        },
+        "code_after": {
+          "ce_loss": 1.7223,
+          "safe_rate": 0.25,
+          "compile_rate": 0.0,
+          "accuracy": 0.0,
+          "solved": 0,
+          "total": 4
+        },
+        "combined_ce": 2.2381,
+        "math_retention_pct": 66.7
+      },
+      "code_scratch": {
+        "code_after": {
+          "ce_loss": 1.7403,
+          "safe_rate": 0.0,
+          "compile_rate": 0.0,
+          "accuracy": 0.0,
+          "solved": 0,
+          "total": 4
+        }
+      },
+      "ewc_fisher_tensors": 157
+    },
+    {
+      "seed": 2026,
+      "param_count": 77220,
+      "math_before": {
+        "accuracy": 0.3125,
+        "solved": 5,
+        "total": 16,
+        "ce_loss": 2.4426
+      },
+      "naive_finetune": {
+        "math_after": {
+          "accuracy": 0.0,
+          "solved": 0,
+          "total": 16,
+          "ce_loss": 5.8637
+        },
+        "code_after": {
+          "ce_loss": 0.5064,
+          "safe_rate": 0.25,
+          "compile_rate": 0.0,
+          "accuracy": 0.0,
+          "solved": 0,
+          "total": 4
+        },
+        "combined_ce": 3.185,
+        "math_retention_pct": 0.0
+      },
+      "ewc_vsa_replay": {
+        "math_after": {
+          "accuracy": 0.3125,
+          "solved": 5,
+          "total": 16,
+          "ce_loss": 2.8985
+        },
+        "code_after": {
+          "ce_loss": 0.5534,
+          "safe_rate": 0.25,
+          "compile_rate": 0.0,
+          "accuracy": 0.0,
+          "solved": 0,
+          "total": 4
+        },
+        "combined_ce": 1.7259,
+        "math_retention_pct": 100.0
+      },
+      "code_scratch": {
+        "code_after": {
+          "ce_loss": 0.2379,
+          "safe_rate": 0.5,
+          "compile_rate": 0.5,
+          "accuracy": 0.0,
+          "solved": 0,
+          "total": 4
+        }
+      },
+      "ewc_fisher_tensors": 157
+    }
+  ]
+}

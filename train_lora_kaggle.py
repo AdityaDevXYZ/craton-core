@@ -79,8 +79,20 @@ def train_lora_kaggle():
             
         ds_science = ds_science.map(format_science, remove_columns=ds_science.column_names)
         
-        print("Fusing Datasets (60% Conversation / 40% Science)...")
-        dataset = interleave_datasets([ds_chat, ds_science], probabilities=[0.6, 0.4])
+        print("Building Verified Craton v2 Neuro-Symbolic Bridge Dataset (Math + Conjecture + Code)...")
+        from craton_v2.bridge.lora_data import build_verified_craton_sft_examples
+        craton_records = build_verified_craton_sft_examples(
+            n_math=240, n_code=120, n_conjectures=40, seed=42, verify_code_sandbox=True
+        )
+        ds_craton = Dataset.from_dict({"text": [r["text"] for r in craton_records]})
+        print(f"Verified Craton Bridge traces accepted: {len(craton_records)}")
+
+        print("Fusing Datasets (40% Conversation / 25% Science / 35% Craton Verified Math+Code)...")
+        dataset = interleave_datasets(
+            [ds_chat, ds_science, ds_craton],
+            probabilities=[0.40, 0.25, 0.35],
+            stopping_strategy="all_exhausted",
+        )
         
         print("Initiating LoRA Fine-Tuning Sequence on Kaggle GPU...")
         training_args = SFTConfig(
@@ -110,8 +122,24 @@ def train_lora_kaggle():
         
         trainer.train()
         
-        print("Training Complete! Saving Craton LoRA Adapter...")
+        print("Training Complete! Saving Craton LoRA Adapter & Bridge Manifest...")
         trainer.save_model("/kaggle/working/craton_lora_adapter")
+        import json
+        manifest = {
+            "base_model": model_id,
+            "adapter_dir": "/kaggle/working/craton_lora_adapter",
+            "bridge_module": "craton_v2.bridge.cortex.HybridNeuroSymbolicCortex",
+            "craton_verified_traces": len(craton_records),
+            "dataset_mix": {"chat": 0.40, "science": 0.25, "craton_verified_math_code": 0.35},
+            "verifiers": [
+                "SandboxedMathVerifier",
+                "ConjectureEngine",
+                "SandboxedCodeVerifier(gcc -Wall -Wextra -Werror + AST-Python)",
+                "ConstitutionalValidator",
+            ],
+        }
+        with open("/kaggle/working/craton_lora_adapter/bridge_manifest.json", "w", encoding="utf-8") as mf:
+            json.dump(manifest, mf, indent=2)
         
     except Exception as e:
         # If Kaggle crashes, write the exact error to a text file so it gets saved to the output!
