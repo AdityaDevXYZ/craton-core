@@ -12,7 +12,7 @@ import threading
 import time
 import uuid
 
-from flask import Flask, g, jsonify, render_template, request
+from flask import Flask, Response, g, jsonify, render_template, request, stream_with_context
 import torch
 
 from craton_v2 import __version__
@@ -108,6 +108,8 @@ app.config["RATE_LIMITER"] = _RATE_LIMITER
 ROOT_DIR = Path(__file__).resolve().parent
 SHOOTOUT_PATH = ROOT_DIR / "craton_v2" / "experiments" / "latest_shootout.json"
 TRANSFER_PATH = ROOT_DIR / "craton_v2" / "experiments" / "latest_cross_world_transfer.json"
+KAGGLE_CARD_PATH = ROOT_DIR / "craton_v2" / "experiments" / "latest_kaggle_eval_card.json"
+BRIDGE_EVAL_PATH = ROOT_DIR / "craton_v2" / "experiments" / "latest_bridge_eval.json"
 CHECKPOINT_PATH = ROOT_DIR / "checkpoints" / "craton_v2_math.pt"
 DEFAULT_STATE_DIR = ROOT_DIR / "checkpoints" / "brain_state"
 
@@ -168,9 +170,11 @@ def _after_request(response):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
-        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"
+        "default-src 'self'; script-src 'self'; "
+        "style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
     )
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    response.headers["Permissions-Policy"] = "camera=(), geolocation=(), microphone=()"
     logger.info(
         "http_request",
         extra={
@@ -524,6 +528,116 @@ def admin_save():
         return jsonify({"error": msg}), code
     saved = RUNTIME.persist_state()
     return jsonify({"status": "ok", "persisted": saved})
+
+
+def _load_json_safe(path: Path):
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+@app.route("/api/v1/public/benchmarks", methods=["GET"])
+def public_benchmarks():
+    return jsonify(
+        {
+            "version": __version__,
+            "shootout": _load_json_safe(SHOOTOUT_PATH),
+            "cross_world_transfer": _load_json_safe(TRANSFER_PATH),
+            "kaggle_eval_card": _load_json_safe(KAGGLE_CARD_PATH),
+            "bridge_eval": _load_json_safe(BRIDGE_EVAL_PATH),
+        }
+    )
+
+
+@app.route("/api/v1/public/memory/search", methods=["POST"])
+def public_memory_search():
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return jsonify({"error": "invalid_json"}), 400
+    query = str(payload.get("query", "")).strip()
+    top_k = max(1, min(16, int(payload.get("top_k", 6) if str(payload.get("top_k", 6)).isdigit() else 6)))
+    if len(query) > 512:
+        return jsonify({"error": "query_too_long"}), 400
+    if query:
+        hits = RUNTIME.sleep.vsa_bank.retrieve(query, top_k=top_k)
+    else:
+        hits = [{**ep, "similarity": 1.0} for ep in RUNTIME.sleep.vsa_bank.episodes[-top_k:][::-1]]
+    return jsonify(
+        {
+            "total_episodes": len(RUNTIME.sleep.vsa_bank.episodes),
+            "hits": hits,
+            "lemmas": [
+                {
+                    "name": l.name,
+                    "macro_token": l.macro_token,
+                    "pattern": l.pattern,
+                    "occurrences": l.occurrences,
+                    "savings_bits": l.mdl_savings_bits,
+                    "size": l.size,
+                }
+                for l in RUNTIME.sleep.library.lemmas
+            ],
+        }
+    )
+
+
+@app.route("/api/chat/stream", methods=["POST"])
+def chat_stream():
+    """Server-Sent Events streaming wrapper for live Omni-Dashboard v2 telemetry."""
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return jsonify({"error": "invalid_json"}), 400
+    user_message = str(payload.get("message", "")).strip()
+    if not user_message:
+        return jsonify({"error": "empty_prompt"}), 400
+    if len(user_message) > int(app.config["MAX_MESSAGE_CHARS"]):
+        return jsonify({"error": "prompt_too_long"}), 400
+
+    req_headers = {}
+    auth_hdr = request.headers.get("Authorization")
+    if auth_hdr:
+        req_headers["Authorization"] = auth_hdr
+    tok_hdr = request.headers.get("X-Craton-Token")
+    if tok_hdr:
+        req_headers["X-Craton-Token"] = tok_hdr
+    remote_addr = request.remote_addr or "127.0.0.1"
+
+    def event_gen():
+        def emit(event_name: str, data: dict) -> str:
+            return f"event: {event_name}\ndata: {json.dumps(data)}\n\n"
+
+        domain = RUNTIME.cortex.route_domain(user_message)
+        yield emit("stage", {"stage": "routing", "domain": domain})
+        with app.test_request_context(
+            "/api/chat",
+            method="POST",
+            json={"message": user_message},
+            headers=req_headers,
+            environ_base={"REMOTE_ADDR": remote_addr},
+        ):
+            rv = chat()
+        if isinstance(rv, tuple):
+            resp_obj, status_code = rv[0], rv[1]
+        else:
+            resp_obj, status_code = rv, rv.status_code
+        body = resp_obj.get_json(silent=True) or {}
+        full_text = str(body.get("response", body.get("error", "")))
+        msg_type = str(body.get("type", "terminal_error" if status_code >= 400 else "chat"))
+
+        yield emit("stage", {"stage": "verifying", "status_code": status_code})
+        lines = full_text.splitlines(keepends=True) or [full_text]
+        for line in lines:
+            yield emit("delta", {"chunk": line})
+        yield emit("done", {"status_code": status_code, "type": msg_type, "domain": domain})
+
+    return Response(
+        stream_with_context(event_gen()),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.route("/api/chat", methods=["POST"])

@@ -38,12 +38,12 @@ Craton v2 replaces flat Euclidean static-weight Transformers with a modular, exp
 # Install editable package with dev & safetensors persistence extras
 pip install -e ".[dev,persistence]"
 
-# Run lint/static security scan and all 35 tests
+# Run lint/static security scan and all 38 tests
 ruff check craton_v2 tests craton_server.py kaggle_runner.py train_craton_v2_kaggle.py train_lora_kaggle.py generate_lora_kaggle.py validator.py
 pytest -v
 
-# Unified craton CLI (v0.7.0)
-craton --help
+# Unified craton CLI (v1.0.0)
+craton --version
 craton train --generations 4 --steps-per-gen 50
 craton shootout --suite transfer
 craton evolve --steps 20 --state-dir checkpoints/brain_state
@@ -51,9 +51,22 @@ craton eval --n-per-suite 4 --include-code
 craton serve --host 127.0.0.1 --port 5000 --persist --state-dir checkpoints/brain_state --api-token "$CRATON_ADMIN_TOKEN"
 ```
 
+## Self-Hosting & Deployment (`v1.0.0`)
+```bash
+# One-command Docker self-hosting with persistent brain_state volume
+CRATON_ADMIN_TOKEN="$(openssl rand -hex 24)" docker compose up --build
+```
+Cloud deployment templates live in [`deploy/`](deploy/) (`cloudrun.yaml`, `hf_spaces/README.md`, `vercel.json`).
+
+## Documentation & Artifacts
+- **Technical Whitepaper:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- **Model Card:** [`MODEL_CARD.md`](MODEL_CARD.md)
+- **Benchmark Leaderboard:** [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md)
+- **Kaggle / Colab Quickstart Notebook:** [`notebooks/craton_v2_quickstart.ipynb`](notebooks/craton_v2_quickstart.ipynb)
+
 ## Persistence & API Security
 - **`BrainStateStore` (`craton_v2/persistence.py`):** Persists `EpisodicVSABank` (with restart-safe `blake2b` hypervector hashing), `SymbolicLibrary` lemmas, `EWCRegularizer` Fisher/anchor tensors, `OpenEndedMathCurriculum`, `GodelSelfUpdater` lineage, proven laws, and model weights in SQLite (WAL) + atomic `.safetensors` (or `weights_only=True` `.pt` fallback).
-- **Hardened Server (`craton_server.py`):** Separates public read-only endpoints (`/healthz`, `/api/health`, `/api/status`, `/api/v1/public/status`) from Bearer-protected admin triggers (`POST /api/admin/evolve`, `POST /api/admin/save`, `/evolve`, `/verify-code`), with request size caps (64 KiB), execution timeouts (`30s` interactive / `120s` evolve), `_evolve_lock` serialization, sliding-window rate limiting, security headers (`CSP`, `X-Frame-Options`, `nosniff`), and structured JSON logging.
+- **Hardened Server (`craton_server.py`):** Separates public read-only endpoints (`/healthz`, `/api/health`, `/api/status`, `/api/v1/public/status`, `/api/v1/public/benchmarks`, `/api/v1/public/memory/search`, SSE `/api/chat/stream`) from Bearer-protected admin triggers (`POST /api/admin/evolve`, `POST /api/admin/save`, `/evolve`, `/verify-code`), with request size caps (64 KiB), execution timeouts (`30s` interactive / `120s` evolve), `_evolve_lock` serialization, sliding-window rate limiting, strict CSP (`script-src 'self'`), `CORP: same-origin`, `Permissions-Policy`, and structured JSON logging.
 
 ## Cloud GPU Scaling (Kaggle)
 Push, monitor, and download GPU runs on Kaggle (`NvidiaTeslaT4`) via `kaggle_runner.py` and `train_craton_v2_kaggle.py` using `fp16`/BF16-safe Lorentz/FFT/Delta-Rule numerics, gradient checkpointing, and cosine+warmup scheduling:
@@ -68,4 +81,4 @@ python kaggle_runner.py run \
 Latest verified Tesla T4 run (`8,471,108` params, `nan_skips=0`): External Accuracy `0.0% -> 5.6%` (`olympiad_algebra` `16.7%`), OOD Extrapolation `0.0% -> 12.5%`, Held-Out Accuracy `0.0% -> 18.8%`, `41` VSA episodes, and `17` MDL lemmas (`452.0` bits saved).
 
 ## Roadmap
-See [ROADMAP.md](ROADMAP.md) for the complete roadmap—Phases 1–5 completed; Phase 6 (World-Ready Public Release & Deployment) next up.
+See [ROADMAP.md](ROADMAP.md) for the complete roadmap—**all 6 phases completed (`v1.0.0`)**.

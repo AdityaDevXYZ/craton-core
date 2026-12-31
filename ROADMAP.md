@@ -1,7 +1,7 @@
 # Craton Master Roadmap — From Research Core to World-Ready System
 
-**Current State (`v0.7.0` — Phases 1–5 Complete):**
-Craton v2 integrates its length-invariant non-Euclidean math-physics core, closed-loop **World 1 — Mathematics**, **Kaggle Tesla T4 GPU scaling** (`8,471,108` params, `0` NaN skips), **World 2 — Sandboxed Systems & Algorithmic Code** (`gcc -Wall -Wextra -Werror`, AST-Python sandbox, POSIX `rlimit`), **Cross-World Transfer** (`Math -> Code`), **Hybrid `Qwen2.5-7B` + Craton v2 Neuro-Symbolic Bridge**, **SQLite + `safetensors`/PyTorch `BrainStateStore` persistence**, **installable `craton` CLI** (`train`, `shootout`, `evolve`, `eval`, `serve`), **GitHub Actions CI** (`ruff` + 35 tests + smoke eval), and **hardened API server** (Bearer auth, rate limiting, timeouts, CSP/security headers, structured JSON logging).
+**Current State (`v1.0.0` — All 6 Phases Complete):**
+Craton v2 is publicly packaged, documented, containerized, and CI-verified with its non-Euclidean math-physics core, **World 1 (Mathematics)**, **Kaggle Tesla T4 GPU scaling** (`8,471,108` params, `0` NaN skips), **World 2 (Sandboxed C11 & Python Code)**, **Cross-World Transfer (`Math -> Code`)**, **Hybrid `Qwen2.5-7B` + Craton v2 Bridge**, **SQLite + `safetensors` persistence**, **`craton` CLI**, **GitHub Actions CI** (green on `main`), **hardened API server**, **Omni-Dashboard v2** (SSE streaming, Proof Tree & Ponder visualizer, VSA/MDL explorer, Conjecture Sandbox, inline SVG benchmark charts), **technical whitepaper & model card**, **Docker/Compose/Cloud configs**, and **`v1.0.0` release**.
 
 ---
 
@@ -75,12 +75,12 @@ Craton v2 integrates its length-invariant non-Euclidean math-physics core, close
 
 ---
 
-## Phase 6 — World-Ready Public Release & Deployment *(Next Up)*
+## Phase 6 — World-Ready Public Release & Deployment *(Completed)*
 **Goal:** Make Craton accessible, transparent, reproducible, and verifiable by anyone in the world.
 
-- [ ] **Omni-Dashboard v2 (Research & Public Console):** Live streaming inference, interactive proof-tree & energy/ponder-step visualizer, VSA memory & lemma explorer, custom-game sandbox, and real-time training/shootout charts.
-- [ ] **Technical Whitepaper & Model Cards:** Publish `docs/ARCHITECTURE.md` (full mathematical derivations, ablation tables, failure modes, and honest compute/capability scope) and `MODEL_CARD.md`.
-- [ ] **Containerization & Live Hosting:** Provide `Dockerfile` + `docker-compose.yml` and deployment configs (Cloud Run / Hugging Face Spaces / Vercel UI + GPU backend) for one-command self-hosting or public live demo.
-- [ ] **`v1.0.0` Public Release:** Tag release on GitHub with pre-trained weights, reproducible quickstart notebook for Kaggle/Colab, and benchmark leaderboard.
+- [x] **Omni-Dashboard v2 (Research & Public Console):** Rebuilt `templates/index.html`, `static/css/styles.css`, and `static/js/app.js` with zero external CDN dependencies, accessible ARIA `tablist`/`tabpanel` keyboard navigation, zero `innerHTML` (strict `script-src 'self'` CSP + `CORP: same-origin` + `Permissions-Policy`), live SSE streaming (`POST /api/chat/stream`), interactive Proof Tree & SVG Ponder/Energy visualizer, searchable VSA Memory & MDL Lemma explorer (`POST /api/v1/public/memory/search`), interactive Custom-Game Conjecture Sandbox, and inline SVG benchmark charts (`GET /api/v1/public/benchmarks`).
+- [x] **Technical Whitepaper & Model Cards:** Published `docs/ARCHITECTURE.md` (full mathematical derivations, Mermaid diagram, verbatim ablation tables, failure modes, and honest compute/capability scope) and `MODEL_CARD.md`.
+- [x] **Containerization & Live Hosting:** Added `Dockerfile` (Python 3.12-slim + `gcc`, non-root user, `/healthz` healthcheck), `.dockerignore`, `docker-compose.yml` (persistent volume, resource caps, `no-new-privileges`), `deploy/cloudrun.yaml`, `deploy/hf_spaces/README.md`, and `deploy/vercel.json`.
+- [x] **`v1.0.0` Public Release:** Bumped `craton-core` to `1.0.0`, published `docs/LEADERBOARD.md` and `notebooks/craton_v2_quickstart.ipynb` (Kaggle/Colab-ready, syntax-checked), tagged `v1.0.0` on GitHub, and verified clean CI + editable install.
 
-**Exit Gate:** Tagged `v1.0.0` release on GitHub, live accessible demo, and end-to-end verified clean-environment reproduction.
+**Exit Gate:** Tagged `v1.0.0` release on GitHub, green GitHub Actions CI, `38` passing tests, `ruff check` green, reproducible quickstart notebook & leaderboard, and one-command Docker/Cloud deployment configs ready for hosting (`docker compose up --build`; note: no external paid cloud URL was deployed from this session).

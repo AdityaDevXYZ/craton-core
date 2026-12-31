@@ -1,0 +1,34 @@
+services:
+  craton:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: craton-core:1.0.0
+    container_name: craton-v2-console
+    ports:
+      - "${CRATON_PORT:-8080}:8080"
+    environment:
+      PORT: "8080"
+      CRATON_PERSIST: "1"
+      CRATON_STATE_DIR: /data/brain_state
+      CRATON_ADMIN_TOKEN: "${CRATON_ADMIN_TOKEN:-}"
+      CRATON_RATE_LIMIT_PER_MIN: "${CRATON_RATE_LIMIT_PER_MIN:-120}"
+      CRATON_ADMIN_RATE_LIMIT_PER_MIN: "${CRATON_ADMIN_RATE_LIMIT_PER_MIN:-20}"
+      CRATON_EXEC_TIMEOUT_SEC: "30"
+      CRATON_EVOLVE_TIMEOUT_SEC: "120"
+    volumes:
+      - craton_state:/data/brain_state
+    mem_limit: 2g
+    cpus: "2.0"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  craton_state:

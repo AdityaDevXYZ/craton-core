@@ -3,74 +3,202 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Craton v2 Omni-Dashboard</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <title>Craton v2 Omni-Dashboard — Research &amp; Public Console</title>
     <link rel="stylesheet" href="/static/css/styles.css">
 </head>
 <body>
-    <div class="glass-container">
-        <aside class="sidebar">
+    <div class="app-shell">
+        <aside class="sidebar" aria-label="Engine Telemetry">
             <div class="brand">
-                <div class="glow-orb"></div>
-                <h1>CRATON v2</h1>
+                <span class="glow-orb" aria-hidden="true"></span>
+                <div>
+                    <h1>CRATON v2</h1>
+                    <p class="subtitle">v1.0.0 Public Console</p>
+                </div>
             </div>
+
             <div class="metrics">
                 <div class="metric-card">
-                    <h3>ENGINE STATUS</h3>
-                    <p class="status online" id="metric-status">ONLINE</p>
+                    <h3>STATUS</h3>
+                    <p class="metric-val status-ok" id="metric-status">ONLINE</p>
                 </div>
                 <div class="metric-card">
                     <h3>PARAMETERS</h3>
-                    <p id="metric-params">Loading...</p>
+                    <p class="metric-val" id="metric-params">...</p>
                 </div>
                 <div class="metric-card">
-                    <h3>VSA EPISODES / LEMMAS</h3>
-                    <p id="metric-memory">0 / 0</p>
+                    <h3>VSA / LEMMAS</h3>
+                    <p class="metric-val" id="metric-memory">0 / 0</p>
                 </div>
                 <div class="metric-card">
-                    <h3>HELDOUT MATH ACC</h3>
-                    <p class="status active" id="metric-acc">0.0%</p>
+                    <h3>HELDOUT ACC</h3>
+                    <p class="metric-val status-accent" id="metric-acc">0.0%</p>
+                </div>
+                <div class="metric-card">
+                    <h3>PROVEN LAWS</h3>
+                    <p class="metric-val" id="metric-laws">0</p>
+                </div>
+                <div class="metric-card">
+                    <h3>BRIDGE BACKEND</h3>
+                    <p class="metric-val mono-sm" id="metric-backend">...</p>
                 </div>
             </div>
-            <div class="nav-links">
-                <a href="#" class="active" data-tab="chat">Neural Math Lab</a>
-                <a href="#" data-tab="architecture">Architecture &amp; Lemmas</a>
-                <a href="#" data-tab="logs">Shootout Logs</a>
+
+            <div class="sidebar-footer">
+                <div class="pill-row">
+                    <span class="badge badge-ok" id="badge-persist">DB: OFF</span>
+                    <span class="badge badge-ok" id="badge-auth">AUTH: LOCAL</span>
+                </div>
+                <p class="fine-print">Math World &bull; C11/Python Code World &bull; SymPy &bull; Constitutional Firewall</p>
             </div>
         </aside>
 
-        <main class="chat-interface">
-            <header class="chat-header">
-                <h2>Craton v2 — Math World &amp; Self-Play Core</h2>
-                <p>Use <code>/challenge</code>, <code>/verify</code>, <code>/steps</code>, <code>/conjecture</code>, <code>/evolve</code>, or <code>/help</code>.</p>
+        <main class="workspace">
+            <header class="topbar">
+                <div>
+                    <h2>Neuro-Symbolic Research Console</h2>
+                    <p>Live SSE streaming inference, proof-tree grading, VSA/MDL explorer, conjecture sandbox &amp; verified benchmarks.</p>
+                </div>
+                <div class="stream-indicator" id="stream-state" role="status" aria-live="polite">IDLE</div>
             </header>
 
-            <section id="tab-chat" class="tab-panel active">
-                <div class="chat-history" id="chat-history">
-                    <div class="message system">
-                        <div class="avatar">C</div>
-                        <div class="content">Craton v2 Closed-Loop Neuro-Symbolic Core initialized. Type /help for commands, /conjecture to invent an operator &amp; prove algebraic laws, /steps to grade derivations, or /evolve to run a Wake-Sleep-Godel pulse.</div>
+            <div class="tablist" role="tablist" aria-label="Dashboard sections">
+                <button type="button" role="tab" id="tab-btn-lab" aria-selected="true" data-panel="panel-lab">Lab Stream</button>
+                <button type="button" role="tab" id="tab-btn-proof" aria-selected="false" data-panel="panel-proof">Proof &amp; Ponder</button>
+                <button type="button" role="tab" id="tab-btn-memory" aria-selected="false" data-panel="panel-memory">VSA &amp; Lemmas</button>
+                <button type="button" role="tab" id="tab-btn-game" aria-selected="false" data-panel="panel-game">Conjecture Sandbox</button>
+                <button type="button" role="tab" id="tab-btn-charts" aria-selected="false" data-panel="panel-charts">Benchmarks</button>
+            </div>
+
+            <div class="panel-host">
+                <section id="panel-lab" role="tabpanel" aria-labelledby="tab-btn-lab" tabindex="0">
+                    <div class="panel-inner flex-col">
+                        <div class="quick-bar" aria-label="Quick commands">
+                            <button type="button" class="chip" data-cmd="/challenge arith_tree 2">/challenge</button>
+                            <button type="button" class="chip" data-cmd="/steps EVAL (3 + 4) * 2 || STEP 1: 7 * 2 -> ANS: 14 == 14">/steps</button>
+                            <button type="button" class="chip" data-cmd="/conjecture 0 1 1 2">/conjecture</button>
+                            <button type="button" class="chip" data-cmd="/code c_arithmetic_bits 2">/code C</button>
+                            <button type="button" class="chip" data-cmd="/bridge EVAL (12 + 8) * 3">/bridge</button>
+                            <button type="button" class="chip" data-cmd="/help">/help</button>
+                        </div>
+
+                        <div class="chat-history" id="chat-history" role="log" aria-live="polite">
+                            <div class="message system">
+                                <div class="avatar" aria-hidden="true">C</div>
+                                <div class="content">Craton v2 Public Console ready (SSE streaming enabled). Try quick commands above or submit any math/code query. Admin triggers (/evolve, /verify-code) respect Bearer auth when configured.</div>
+                            </div>
+                        </div>
+
+                        <form class="input-area" id="chat-form">
+                            <div class="input-wrapper">
+                                <span class="prompt-symbol" aria-hidden="true">&gt;</span>
+                                <label class="sr-only" for="user-input">Command or prompt</label>
+                                <input type="text" id="user-input" placeholder="Enter math expression, /bridge query, or /command..." autocomplete="off">
+                                <button type="submit" id="send-btn" class="btn-primary">Stream</button>
+                            </div>
+                        </form>
                     </div>
-                </div>
+                </section>
 
-                <div class="input-area">
-                    <div class="input-wrapper">
-                        <span class="prompt-symbol">&gt;</span>
-                        <input type="text" id="user-input" placeholder="Enter math expression or /command..." autocomplete="off">
-                        <button id="send-btn" aria-label="Send message">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
-                        </button>
+                <section id="panel-proof" role="tabpanel" aria-labelledby="tab-btn-proof" hidden>
+                    <div class="panel-inner scroll-y">
+                        <div class="grid-2">
+                            <div class="card">
+                                <h3>Interactive Step-by-Step Proof Tree Grader</h3>
+                                <form id="proof-form" class="stack-form">
+                                    <label for="proof-prompt">Problem Prompt</label>
+                                    <input id="proof-prompt" type="text" value="EVAL (3 + 4) * 2">
+                                    <label for="proof-steps">Derivation Steps</label>
+                                    <input id="proof-steps" type="text" value="STEP 1: 7 * 2 -> ANS: 14">
+                                    <label for="proof-target">Target Answer</label>
+                                    <input id="proof-target" type="text" value="14">
+                                    <button type="submit" class="btn-primary">Verify Proof Tree</button>
+                                </form>
+                                <div id="proof-tree-output" class="proof-tree-box"></div>
+                            </div>
+                            <div class="card">
+                                <h3>Symplectic Ponder &amp; Energy Telemetry</h3>
+                                <p class="card-note">Live adaptive halting steps vs target geometric prior (2.5 steps) and Hamiltonian energy drift.</p>
+                                <div id="ponder-chart" class="chart-box"></div>
+                            </div>
+                        </div>
                     </div>
-                </div>
-            </section>
+                </section>
 
-            <section id="tab-architecture" class="tab-panel">
-                <div class="panel-scroll" id="architecture-view">Loading architecture details...</div>
-            </section>
+                <section id="panel-memory" role="tabpanel" aria-labelledby="tab-btn-memory" hidden>
+                    <div class="panel-inner scroll-y">
+                        <div class="card">
+                            <h3>Episodic VSA Memory Explorer (Deterministic blake2b HRR)</h3>
+                            <form id="memory-form" class="inline-form">
+                                <label class="sr-only" for="memory-query">Search VSA episodes</label>
+                                <input id="memory-query" type="text" placeholder="Search math/code problems in holographic memory (leave empty for recent)...">
+                                <button type="submit" class="btn-primary">Search</button>
+                            </form>
+                            <div id="memory-results" class="table-wrap"></div>
+                        </div>
+                        <div class="card">
+                            <h3>MDL-Compressed Symbolic Library (&lt;M0&gt;..&lt;M15&gt;)</h3>
+                            <div id="lemma-table" class="table-wrap"></div>
+                        </div>
+                    </div>
+                </section>
 
-            <section id="tab-logs" class="tab-panel">
-                <div class="panel-scroll" id="logs-view">Loading shootout benchmarks...</div>
-            </section>
+                <section id="panel-game" role="tabpanel" aria-labelledby="tab-btn-game" hidden>
+                    <div class="panel-inner scroll-y">
+                        <div class="card">
+                            <h3>Custom Algebraic Game &amp; Conjecture Sandbox</h3>
+                            <p class="card-note">Invent binary operator <code>g(u, v) = c1*u*v + c2*u + c3*v + c4</code>. Craton searches finite counterexamples and attempts symbolic SymPy proofs for 6 algebraic axioms.</p>
+                            <form id="game-form" class="coef-grid">
+                                <div class="coef-item">
+                                    <label for="coef-c1">c1 (u*v)</label>
+                                    <input id="coef-c1" type="number" value="0" min="-5" max="5">
+                                </div>
+                                <div class="coef-item">
+                                    <label for="coef-c2">c2 (u)</label>
+                                    <input id="coef-c2" type="number" value="1" min="-5" max="5">
+                                </div>
+                                <div class="coef-item">
+                                    <label for="coef-c3">c3 (v)</label>
+                                    <input id="coef-c3" type="number" value="1" min="-5" max="5">
+                                </div>
+                                <div class="coef-item">
+                                    <label for="coef-c4">c4 (const)</label>
+                                    <input id="coef-c4" type="number" value="2" min="-5" max="5">
+                                </div>
+                                <button type="submit" class="btn-primary">Discover Laws</button>
+                            </form>
+                            <pre id="game-output" class="mono-out">Choose coefficients and press "Discover Laws" to run ConjectureEngine.</pre>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="panel-charts" role="tabpanel" aria-labelledby="tab-btn-charts" hidden>
+                    <div class="panel-inner scroll-y">
+                        <div class="grid-2">
+                            <div class="card">
+                                <h3>Phase 1: Z5 OOD State Tracking (%)</h3>
+                                <div id="chart-state-tracking" class="chart-box"></div>
+                            </div>
+                            <div class="card">
+                                <h3>Phase 2: Closed-Loop Tiers 3–5 &amp; Tier 5 (%)</h3>
+                                <div id="chart-phase2" class="chart-box"></div>
+                            </div>
+                            <div class="card">
+                                <h3>Phase 3: Kaggle Tesla T4 CE Loss Reduction</h3>
+                                <div id="chart-kaggle-ce" class="chart-box"></div>
+                            </div>
+                            <div class="card">
+                                <h3>Phase 4: Math &rarr; Code Continual Retention (%)</h3>
+                                <div id="chart-transfer" class="chart-box"></div>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <h3>Raw Verified Benchmark Artifacts</h3>
+                            <pre id="benchmarks-raw" class="mono-out">Loading verified benchmark JSON...</pre>
+                        </div>
+                    </div>
+                </section>
+            </div>
         </main>
     </div>
 

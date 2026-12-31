@@ -1,0 +1,45 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: craton-v2-console
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "2"
+    spec:
+      containerConcurrency: 8
+      timeoutSeconds: 180
+      containers:
+        - image: REGION-docker.pkg.dev/PROJECT_ID/craton/craton-core:1.0.0
+          ports:
+            - containerPort: 8080
+          env:
+            - name: CRATON_PERSIST
+              value: "1"
+            - name: CRATON_STATE_DIR
+              value: /tmp/craton_state
+            - name: CRATON_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: craton-admin-token
+                  key: latest
+          resources:
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 30
