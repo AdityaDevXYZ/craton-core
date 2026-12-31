@@ -35,21 +35,25 @@ Craton v2 replaces flat Euclidean static-weight Transformers with a modular, exp
 
 ## Quick Start
 ```bash
-# Install dependencies
-pip install -r requirements.txt
+# Install editable package with dev & safetensors persistence extras
+pip install -e ".[dev,persistence]"
 
-# Run all 31 mathematical invariant, Phase 2, Phase 3 GPU-scale, and Phase 4 Code/Bridge tests
+# Run lint/static security scan and all 35 tests
+ruff check craton_v2 tests craton_server.py kaggle_runner.py train_craton_v2_kaggle.py train_lora_kaggle.py generate_lora_kaggle.py validator.py
 pytest -v
 
-# Run Phase 2 closed-loop 3-seed Tiers 3-5 ablation shootout
-python -m craton_v2.experiments.math_shootout --suite phase2
-
-# Run Phase 4 3-seed Math -> Code continual transfer benchmark
-python -m craton_v2.experiments.cross_world_transfer
-
-# Run Craton v2 Omni-Dashboard (/challenge, /verify, /steps, /conjecture, /code, /verify-code, /bridge, /evolve)
-python craton_server.py
+# Unified craton CLI (v0.7.0)
+craton --help
+craton train --generations 4 --steps-per-gen 50
+craton shootout --suite transfer
+craton evolve --steps 20 --state-dir checkpoints/brain_state
+craton eval --n-per-suite 4 --include-code
+craton serve --host 127.0.0.1 --port 5000 --persist --state-dir checkpoints/brain_state --api-token "$CRATON_ADMIN_TOKEN"
 ```
+
+## Persistence & API Security
+- **`BrainStateStore` (`craton_v2/persistence.py`):** Persists `EpisodicVSABank` (with restart-safe `blake2b` hypervector hashing), `SymbolicLibrary` lemmas, `EWCRegularizer` Fisher/anchor tensors, `OpenEndedMathCurriculum`, `GodelSelfUpdater` lineage, proven laws, and model weights in SQLite (WAL) + atomic `.safetensors` (or `weights_only=True` `.pt` fallback).
+- **Hardened Server (`craton_server.py`):** Separates public read-only endpoints (`/healthz`, `/api/health`, `/api/status`, `/api/v1/public/status`) from Bearer-protected admin triggers (`POST /api/admin/evolve`, `POST /api/admin/save`, `/evolve`, `/verify-code`), with request size caps (64 KiB), execution timeouts (`30s` interactive / `120s` evolve), `_evolve_lock` serialization, sliding-window rate limiting, security headers (`CSP`, `X-Frame-Options`, `nosniff`), and structured JSON logging.
 
 ## Cloud GPU Scaling (Kaggle)
 Push, monitor, and download GPU runs on Kaggle (`NvidiaTeslaT4`) via `kaggle_runner.py` and `train_craton_v2_kaggle.py` using `fp16`/BF16-safe Lorentz/FFT/Delta-Rule numerics, gradient checkpointing, and cosine+warmup scheduling:
@@ -64,4 +68,4 @@ python kaggle_runner.py run \
 Latest verified Tesla T4 run (`8,471,108` params, `nan_skips=0`): External Accuracy `0.0% -> 5.6%` (`olympiad_algebra` `16.7%`), OOD Extrapolation `0.0% -> 12.5%`, Held-Out Accuracy `0.0% -> 18.8%`, `41` VSA episodes, and `17` MDL lemmas (`452.0` bits saved).
 
 ## Roadmap
-See [ROADMAP.md](ROADMAP.md) for the complete roadmap—Phases 1, 2, 3 & 4 completed; Phase 5 (Persistence, Packaging, CI/CD & Production Hardening) next up.
+See [ROADMAP.md](ROADMAP.md) for the complete roadmap—Phases 1–5 completed; Phase 6 (World-Ready Public Release & Deployment) next up.

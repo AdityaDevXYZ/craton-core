@@ -217,13 +217,17 @@ class EpisodicVSABank:
         self._key_vectors: list[torch.Tensor] = []
 
     def _text_to_hv(self, text: str) -> torch.Tensor:
-        """Deterministic quasi-orthogonal character-trigram hypervector projection."""
+        """Deterministic quasi-orthogonal character-trigram hypervector projection (restart-safe)."""
+        import hashlib
+
         hv = torch.zeros(self.dim, dtype=torch.float32)
         padded = f"^{text}$"
         for i in range(max(1, len(padded) - 2)):
-            gram = padded[i : i + 3]
-            idx = hash(gram) % self.dim
-            sign = 1.0 if ((hash(gram + "_s") & 1) == 0) else -1.0
+            gram = padded[i : i + 3].encode("utf-8", errors="replace")
+            digest = hashlib.blake2b(gram, digest_size=8).digest()
+            val = int.from_bytes(digest, "little")
+            idx = val % self.dim
+            sign = 1.0 if ((val >> 63) & 1) == 0 else -1.0
             hv[idx] += sign
         return F.normalize(hv, p=2, dim=-1, eps=1e-6)
 

@@ -13,3 +13,7 @@ checkpoints/
 runs/
 *.log
 .env
+*.safetensors
+*.db
+*.db-wal
+*.db-shm

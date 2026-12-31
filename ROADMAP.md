@@ -1,7 +1,7 @@
 # Craton Master Roadmap — From Research Core to World-Ready System
 
-**Current State (`v0.6.0` — Phases 1–4 Complete):**
-Craton v2 integrates its length-invariant non-Euclidean math-physics core (`MixedCurvatureSpace`, FSAL `SymplecticHamiltonianBlock`, Chunkwise WY `DeltaRuleFastWeights`, `VSABindingLayer`, `CliffordGeometricLayer`, `TropicalBellmanLayer`), closed-loop **World 1 — Mathematics** (`SandboxedMathVerifier`, `ConjectureEngine`, bidirectional `<M0>..<M15>` Wake-Sleep MDL + EWC, `GodelSelfUpdater`), **Kaggle Tesla T4 GPU scaling** (`8,471,108` params, `0` NaN skips, `craton_v2/benchmarks/`), **World 2 — Sandboxed Systems & Algorithmic Code** (`craton_v2/code_world/` with `ConstitutionalValidator`, `gcc -Wall -Wextra -Werror`, AST-Python sandbox, POSIX `rlimit` caps, and property tests), **Cross-World Transfer** (`Math -> Code`), and the **Hybrid `Qwen2.5-7B` + Craton v2 Neuro-Symbolic Bridge** (`craton_v2/bridge/`, `train_lora_kaggle.py`, `generate_lora_kaggle.py`, Omni-Dashboard `/code`, `/verify-code`, `/bridge`).
+**Current State (`v0.7.0` — Phases 1–5 Complete):**
+Craton v2 integrates its length-invariant non-Euclidean math-physics core, closed-loop **World 1 — Mathematics**, **Kaggle Tesla T4 GPU scaling** (`8,471,108` params, `0` NaN skips), **World 2 — Sandboxed Systems & Algorithmic Code** (`gcc -Wall -Wextra -Werror`, AST-Python sandbox, POSIX `rlimit`), **Cross-World Transfer** (`Math -> Code`), **Hybrid `Qwen2.5-7B` + Craton v2 Neuro-Symbolic Bridge**, **SQLite + `safetensors`/PyTorch `BrainStateStore` persistence**, **installable `craton` CLI** (`train`, `shootout`, `evolve`, `eval`, `serve`), **GitHub Actions CI** (`ruff` + 35 tests + smoke eval), and **hardened API server** (Bearer auth, rate limiting, timeouts, CSP/security headers, structured JSON logging).
 
 ---
 
@@ -63,19 +63,19 @@ Craton v2 integrates its length-invariant non-Euclidean math-physics core (`Mixe
 
 ---
 
-## Phase 5 — Persistence, Packaging, CI/CD & Production Hardening *(Next Up)*
+## Phase 5 — Persistence, Packaging, CI/CD & Production Hardening *(Completed)*
 **Goal:** Transform `craton-core` from a collection of scripts into a reliable, installable, tested, secure software system.
 
-- [ ] **Persistent Brain State:** Store `EpisodicVSABank`, `SymbolicLibrary` lemmas, `OpenEndedMathCurriculum` archive, and `GodelSelfUpdater` lineage in SQLite + `safetensors`/PyTorch checkpoints so Craton remembers across restarts.
-- [ ] **Installable CLI (`craton`):** Add console entrypoints in `pyproject.toml`: `craton train`, `craton shootout`, `craton evolve`, `craton eval`, and `craton serve`.
-- [ ] **GitHub Actions CI:** Automated workflow running `pytest`, linting/formatting (`ruff`), security checks, and lightweight smoke benchmarks on every commit/PR.
-- [ ] **API & Server Security Hardening:** Add bearer-token auth option, request size & execution timeouts, structured logging, rate limiting, and clean separation of read-only public endpoints vs admin `/evolve` triggers in `craton_server.py`.
+- [x] **Persistent Brain State:** Fixed `EpisodicVSABank._text_to_hv` cross-process determinism using `hashlib.blake2b` (replacing salted `hash()`) and built `craton_v2/persistence.py` (`BrainStateStore`) storing `EpisodicVSABank` episodes + key vectors + hologram, `SymbolicLibrary` lemmas, `verified_buffer`, `EWCRegularizer` Fisher/anchor tensors, `OpenEndedMathCurriculum` archive, `GodelSelfUpdater` incumbent + lineage, and proven `ConjectureEngine` laws in SQLite (WAL mode) + atomic `safetensors` (with safe `weights_only=True` `.pt` fallback).
+- [x] **Installable CLI (`craton`):** Added `[build-system]` (`setuptools>=68.0`), `[project.scripts]` (`craton = "craton_v2.cli:main"`), `[tool.ruff]` lint/security rules, and optional `dev`/`persistence` extras in `pyproject.toml` (`v0.7.0`), plus `craton_v2/cli.py` implementing `craton train`, `craton shootout`, `craton evolve`, `craton eval`, and `craton serve`.
+- [x] **GitHub Actions CI:** Added `.github/workflows/ci.yml` running clean `pip install -e ".[dev,persistence]"`, `craton --version`/`--help`, `ruff check` lint & static security scan, full `pytest -v`, and lightweight `craton eval` smoke benchmark on every push/PR to `main`.
+- [x] **API & Server Security Hardening:** Hardened `craton_server.py` with constant-time Bearer-token auth (`CRATON_ADMIN_TOKEN` / `CRATON_API_TOKEN`, fail-closed `401` on invalid token and `403` for non-loopback admin requests when unset), clean public read-only routes (`/healthz`, `/api/health`, `/api/status`, `/api/v1/public/status`) vs protected admin triggers (`POST /api/admin/evolve`, `POST /api/admin/save`, `/evolve`, `/verify-code`), `MAX_CONTENT_LENGTH` (64 KiB -> `413`), message length cap (4096 -> `400`), `ThreadPoolExecutor` timeouts (`EXEC_TIMEOUT_SEC=30s`, `EVOLVE_TIMEOUT_SEC=120s` -> `504`), `_evolve_lock` serialization, sliding-window rate limiter (`429` + `Retry-After`), security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `CSP`, `X-Request-ID`), and structured JSON logging without leaking secrets.
 
-**Exit Gate:** Clean `pip install -e .` on a fresh machine, green CI pipeline, persistent brain state across restarts, and zero unguarded execution surfaces.
+**Exit Gate:** Verified clean editable install (`craton-core==0.7.0`), `craton --version`/`--help`, `craton eval --n-per-suite 2 --max-new-tokens 12 --include-code` smoke benchmark (`math_verified=2/2`, `code_verified=3/4`, `code_safe_rate=1.0`), `ruff check` (`All checks passed!`), cross-process VSA + SQLite/`safetensors` round-trip persistence, and `pytest -v` (`35 passed`, 0 failures, 0 skips).
 
 ---
 
-## Phase 6 — World-Ready Public Release & Deployment
+## Phase 6 — World-Ready Public Release & Deployment *(Next Up)*
 **Goal:** Make Craton accessible, transparent, reproducible, and verifiable by anyone in the world.
 
 - [ ] **Omni-Dashboard v2 (Research & Public Console):** Live streaming inference, interactive proof-tree & energy/ponder-step visualizer, VSA memory & lemma explorer, custom-game sandbox, and real-time training/shootout charts.

@@ -1,35 +1,207 @@
+from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+from dataclasses import asdict
+from datetime import datetime, timezone
+import hmac
 import json
+import logging
 import os
 from pathlib import Path
 import random
-from flask import Flask, render_template, request, jsonify
+import threading
+import time
+import uuid
+
+from flask import Flask, g, jsonify, render_template, request
 import torch
 
-from craton_v2.core.models import CratonV2Config, CratonV2Model
-from craton_v2.math_world.tokenizer import MathCharTokenizer
-from craton_v2.math_world.verifier import SandboxedMathVerifier
-from craton_v2.math_world.curriculum import MathWorld, OpenEndedMathCurriculum, MathTask
-from craton_v2.math_world.sleep import WakeSleepConsolidator
-from craton_v2.math_world.evolution import GodelSelfUpdater, LawGenome
-from craton_v2.math_world.conjecture import AlgebraicOperator, ConjectureEngine
-from craton_v2.code_world.tasks import CodeWorld
-from craton_v2.code_world.verifier import SandboxedCodeVerifier
+from craton_v2 import __version__
 from craton_v2.bridge.cortex import (
     CratonCoreBackend,
     HybridNeuroSymbolicCortex,
     RuleGuidedPlannerBackend,
 )
+from craton_v2.code_world.tasks import CodeWorld
+from craton_v2.code_world.verifier import SandboxedCodeVerifier
+from craton_v2.core.models import CratonV2Config, CratonV2Model
+from craton_v2.math_world.conjecture import AlgebraicOperator, ConjectureEngine
+from craton_v2.math_world.curriculum import MathTask, MathWorld, OpenEndedMathCurriculum
+from craton_v2.math_world.evolution import GodelSelfUpdater, LawGenome
+from craton_v2.math_world.sleep import WakeSleepConsolidator
+from craton_v2.math_world.tokenizer import MathCharTokenizer
+from craton_v2.math_world.verifier import SandboxedMathVerifier
+from craton_v2.persistence import BrainStateStore
+
+
+class _StructuredJsonFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        payload = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "event": record.getMessage(),
+        }
+        for key in ("request_id", "method", "path", "status", "duration_ms", "remote_addr", "detail"):
+            val = getattr(record, key, None)
+            if val is not None:
+                payload[key] = val
+        return json.dumps(payload, default=str)
+
+
+logger = logging.getLogger("craton.server")
+if not logger.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(_StructuredJsonFormatter())
+    logger.addHandler(_handler)
+logger.setLevel(os.environ.get("CRATON_LOG_LEVEL", "INFO").upper())
+logger.propagate = False
+
+
+class SlidingWindowRateLimiter:
+    """Thread-safe per-client sliding-window rate limiter."""
+
+    def __init__(self, window_sec: float = 60.0):
+        self.window_sec = window_sec
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = threading.Lock()
+
+    def allow(self, key: str, limit: int) -> tuple[bool, int]:
+        if limit <= 0:
+            return True, 0
+        now = time.monotonic()
+        cutoff = now - self.window_sec
+        with self._lock:
+            q = self._hits[key]
+            while q and q[0] <= cutoff:
+                q.popleft()
+            if len(q) >= limit:
+                retry_after = max(1, int(self.window_sec - (now - q[0])))
+                return False, retry_after
+            q.append(now)
+            return True, 0
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+
+_EXECUTOR = ThreadPoolExecutor(max_workers=int(os.environ.get("CRATON_WORKERS", "4")))
+_RATE_LIMITER = SlidingWindowRateLimiter(window_sec=60.0)
+
+
+def _run_with_timeout(fn, timeout_sec: float):
+    future = _EXECUTOR.submit(fn)
+    return future.result(timeout=timeout_sec)
+
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = int(os.environ.get("CRATON_MAX_REQUEST_BYTES", str(64 * 1024)))
+app.config["MAX_MESSAGE_CHARS"] = int(os.environ.get("CRATON_MAX_MESSAGE_CHARS", "4096"))
+app.config["EXEC_TIMEOUT_SEC"] = float(os.environ.get("CRATON_EXEC_TIMEOUT_SEC", "30.0"))
+app.config["EVOLVE_TIMEOUT_SEC"] = float(os.environ.get("CRATON_EVOLVE_TIMEOUT_SEC", "120.0"))
+app.config["MAX_EVOLVE_STEPS"] = int(os.environ.get("CRATON_MAX_EVOLVE_STEPS", "200"))
+app.config["RATE_LIMIT_PER_MIN"] = int(os.environ.get("CRATON_RATE_LIMIT_PER_MIN", "120"))
+app.config["ADMIN_RATE_LIMIT_PER_MIN"] = int(os.environ.get("CRATON_ADMIN_RATE_LIMIT_PER_MIN", "20"))
+app.config["ADMIN_TOKEN"] = os.environ.get("CRATON_ADMIN_TOKEN") or os.environ.get("CRATON_API_TOKEN") or ""
+app.config["RATE_LIMITER"] = _RATE_LIMITER
 
 ROOT_DIR = Path(__file__).resolve().parent
 SHOOTOUT_PATH = ROOT_DIR / "craton_v2" / "experiments" / "latest_shootout.json"
 TRANSFER_PATH = ROOT_DIR / "craton_v2" / "experiments" / "latest_cross_world_transfer.json"
 CHECKPOINT_PATH = ROOT_DIR / "checkpoints" / "craton_v2_math.pt"
+DEFAULT_STATE_DIR = ROOT_DIR / "checkpoints" / "brain_state"
+
+
+def _extract_bearer_token() -> str:
+    auth = request.headers.get("Authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return request.headers.get("X-Craton-Token", "").strip()
+
+
+def _is_loopback(addr: str | None) -> bool:
+    return addr in ("127.0.0.1", "::1", "localhost", None)
+
+
+def _check_admin_access() -> tuple[bool, int, str]:
+    """Fail-closed admin authorization using constant-time bearer comparison.
+
+    - If ADMIN_TOKEN is configured: ALWAYS require matching Bearer / X-Craton-Token (401).
+    - If ADMIN_TOKEN is unset: allow local loopback dev/test traffic only; block remote callers (403).
+    """
+    configured = str(app.config.get("ADMIN_TOKEN") or "")
+    if configured:
+        supplied = _extract_bearer_token()
+        if not supplied or not hmac.compare_digest(supplied, configured):
+            return False, 401, "Unauthorized: valid Bearer token required for admin endpoint."
+        return True, 200, "ok"
+    if not _is_loopback(request.remote_addr):
+        return False, 403, "Forbidden: CRATON_ADMIN_TOKEN must be configured for non-loopback admin triggers."
+    return True, 200, "ok"
+
+
+@app.before_request
+def _before_request():
+    g.request_id = uuid.uuid4().hex[:12]
+    g.start_time = time.monotonic()
+    if request.path in ("/healthz", "/api/health"):
+        return None
+    limiter: SlidingWindowRateLimiter = app.config["RATE_LIMITER"]
+    is_admin_path = request.path.startswith("/api/admin/")
+    limit = int(app.config["ADMIN_RATE_LIMIT_PER_MIN"] if is_admin_path else app.config["RATE_LIMIT_PER_MIN"])
+    client_key = f"{request.remote_addr or 'unknown'}:{'admin' if is_admin_path else 'public'}"
+    allowed, retry_after = limiter.allow(client_key, limit)
+    if not allowed:
+        resp = jsonify({"error": "rate_limit_exceeded", "retry_after_sec": retry_after})
+        resp.status_code = 429
+        resp.headers["Retry-After"] = str(retry_after)
+        return resp
+    return None
+
+
+@app.after_request
+def _after_request(response):
+    duration_ms = round((time.monotonic() - getattr(g, "start_time", time.monotonic())) * 1000.0, 2)
+    req_id = getattr(g, "request_id", "")
+    response.headers["X-Request-ID"] = req_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"
+    )
+    logger.info(
+        "http_request",
+        extra={
+            "request_id": req_id,
+            "method": request.method,
+            "path": request.path,
+            "status": response.status_code,
+            "duration_ms": duration_ms,
+            "remote_addr": request.remote_addr,
+        },
+    )
+    return response
+
+
+@app.errorhandler(413)
+def _err_too_large(_exc):
+    return jsonify({"error": "payload_too_large", "max_bytes": app.config["MAX_CONTENT_LENGTH"]}), 413
+
+
+@app.errorhandler(404)
+def _err_not_found(_exc):
+    return jsonify({"error": "not_found"}), 404
+
+
+@app.errorhandler(500)
+def _err_internal(_exc):
+    return jsonify({"error": "internal_server_error"}), 500
 
 
 class CratonRuntime:
-    """In-process Craton v2 Math World, Code World & Hybrid Cortex for the Omni-Dashboard."""
+    """In-process Craton v2 Math World, Code World, Hybrid Cortex & Persistent Store."""
 
     def __init__(self):
         self.tokenizer = MathCharTokenizer()
@@ -69,6 +241,42 @@ class CratonRuntime:
         )
         self.heldout = [self.world.sample_task(f, c) for f in self.world.FAMILIES for c in (1, 2)]
         self._bootstrapped = False
+        self._evolve_lock = threading.Lock()
+        self.state_dir = Path(os.environ.get("CRATON_STATE_DIR") or str(DEFAULT_STATE_DIR))
+        self.auto_persist = os.environ.get("CRATON_PERSIST", "0") == "1"
+        self.store = BrainStateStore(self.state_dir)
+        if self.auto_persist and self.store.exists():
+            self.load_state()
+
+    def configure_persistence(self, state_dir: str | Path, auto_persist: bool = True) -> dict:
+        self.state_dir = Path(state_dir)
+        self.auto_persist = bool(auto_persist)
+        self.store = BrainStateStore(self.state_dir)
+        if self.store.exists():
+            return self.load_state()
+        return {"restored": False, "state_dir": str(self.state_dir)}
+
+    def persist_state(self) -> dict:
+        return self.store.save(
+            model=self.model,
+            config_dict=asdict(self.cfg),
+            sleep=self.sleep,
+            curriculum=self.curriculum,
+            updater=self.updater,
+            laws_proven=self.laws_proven,
+        )
+
+    def load_state(self) -> dict:
+        res = self.store.load(
+            model=self.model,
+            sleep=self.sleep,
+            curriculum=self.curriculum,
+            updater=self.updater,
+        )
+        if res.get("restored"):
+            self.laws_proven = list(res.get("laws_proven", []))
+            self._bootstrapped = self.updater.incumbent_report is not None
+        return res
 
     def ensure_bootstrapped(self) -> None:
         if not self._bootstrapped:
@@ -120,6 +328,10 @@ class CratonRuntime:
         return cp, comp_tgt
 
     def run_self_play_pulse(self, steps: int = 40) -> dict:
+        with self._evolve_lock:
+            return self._run_self_play_pulse_locked(steps=steps)
+
+    def _run_self_play_pulse_locked(self, steps: int = 40) -> dict:
         self.ensure_bootstrapped()
         tasks = self.curriculum.sample_frontier_batch(batch_size=32)
         opt = torch.optim.AdamW(self.model.parameters(), lr=self.genome.learning_rate, weight_decay=1e-2)
@@ -180,7 +392,8 @@ class CratonRuntime:
             use_conditioning=True,
             use_derivations=False,
         )
-        return {
+        persisted = self.persist_state() if self.auto_persist else None
+        out = {
             "train_ce": round(last_ce, 4),
             "promoted": promoted,
             "heldout_acc": round(report.accuracy, 4),
@@ -189,6 +402,9 @@ class CratonRuntime:
             "laws_proven": len(self.laws_proven),
             "sleep": sleep_stats,
         }
+        if persisted is not None:
+            out["persisted"] = persisted
+        return out
 
 
 RUNTIME = CratonRuntime()
@@ -199,7 +415,14 @@ def home():
     return render_template("index.html")
 
 
+@app.route("/healthz", methods=["GET"])
+@app.route("/api/health", methods=["GET"])
+def health():
+    return jsonify({"status": "ok", "version": __version__, "engine": "craton-v2"})
+
+
 @app.route("/api/status", methods=["GET"])
+@app.route("/api/v1/public/status", methods=["GET"])
 def status():
     RUNTIME.ensure_bootstrapped()
     report_data = None
@@ -220,6 +443,7 @@ def status():
     return jsonify(
         {
             "engine": "Craton v2 Math-Physics Core",
+            "version": __version__,
             "parameters": RUNTIME.model.count_parameters(),
             "context_len": RUNTIME.cfg.max_seq_len,
             "pillars": [
@@ -256,16 +480,63 @@ def status():
             "code_world_families": list(CodeWorld.FAMILIES),
             "bridge_backend": RUNTIME.cortex.llm.backend_name,
             "cross_world_transfer": transfer_data,
+            "persistence": {
+                "auto_persist": RUNTIME.auto_persist,
+                **RUNTIME.store.inspect_summary(),
+            },
+            "security": {
+                "admin_auth_configured": bool(app.config.get("ADMIN_TOKEN")),
+                "max_request_bytes": int(app.config["MAX_CONTENT_LENGTH"]),
+                "exec_timeout_sec": float(app.config["EXEC_TIMEOUT_SEC"]),
+                "evolve_timeout_sec": float(app.config["EVOLVE_TIMEOUT_SEC"]),
+            },
         }
     )
+
+
+@app.route("/api/admin/evolve", methods=["POST"])
+def admin_evolve():
+    ok, code, msg = _check_admin_access()
+    if not ok:
+        return jsonify({"error": msg}), code
+    payload = request.get_json(silent=True) or {}
+    raw_steps = payload.get("steps", 20)
+    try:
+        steps = int(raw_steps)
+    except (TypeError, ValueError):
+        return jsonify({"error": "steps must be an integer"}), 400
+    steps = max(1, min(int(app.config["MAX_EVOLVE_STEPS"]), steps))
+    timeout = float(app.config["EVOLVE_TIMEOUT_SEC"])
+    try:
+        res = _run_with_timeout(
+            lambda: RUNTIME.run_self_play_pulse(steps=steps),
+            timeout_sec=timeout,
+        )
+    except FuturesTimeoutError:
+        return jsonify({"error": "execution_timeout", "timeout_sec": timeout}), 504
+    return jsonify({"status": "ok", "result": res})
+
+
+@app.route("/api/admin/save", methods=["POST"])
+def admin_save():
+    ok, code, msg = _check_admin_access()
+    if not ok:
+        return jsonify({"error": msg}), code
+    saved = RUNTIME.persist_state()
+    return jsonify({"status": "ok", "persisted": saved})
 
 
 @app.route("/api/chat", methods=["POST"])
 def chat():
     payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return jsonify({"response": "Invalid JSON body.", "type": "terminal_error"}), 400
     user_message = str(payload.get("message", "")).strip()
     if not user_message:
         return jsonify({"response": "Empty prompt.", "type": "terminal_error"}), 400
+    max_chars = int(app.config["MAX_MESSAGE_CHARS"])
+    if len(user_message) > max_chars:
+        return jsonify({"response": f"Prompt exceeds {max_chars} character limit.", "type": "terminal_error"}), 400
 
     # Command: /verify <expr> == <target>
     if user_message.startswith("/verify "):
@@ -391,11 +662,21 @@ def chat():
             }
         )
 
-    # Command: /evolve [steps]
+    # Command: /evolve [steps] (protected admin trigger)
     if user_message.startswith("/evolve"):
+        ok, code, msg = _check_admin_access()
+        if not ok:
+            return jsonify({"response": msg, "type": "terminal_error"}), code
         parts = user_message.split()
-        steps = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 40
-        res = RUNTIME.run_self_play_pulse(steps=steps)
+        raw_steps = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 40
+        steps = max(1, min(int(app.config["MAX_EVOLVE_STEPS"]), raw_steps))
+        try:
+            res = _run_with_timeout(
+                lambda: RUNTIME.run_self_play_pulse(steps=steps),
+                timeout_sec=float(app.config["EVOLVE_TIMEOUT_SEC"]),
+            )
+        except FuturesTimeoutError:
+            return jsonify({"response": "Evolution pulse exceeded execution timeout.", "type": "terminal_error"}), 504
         return jsonify(
             {
                 "response": (
@@ -416,7 +697,13 @@ def chat():
         fam = parts[1] if len(parts) > 1 and parts[1] in CodeWorld.FAMILIES else None
         comp = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 2
         ct = RUNTIME.code_world.sample_task(family=fam, complexity=comp)
-        res = RUNTIME.cortex.solve(ct.prompt, code_task=ct, max_repair_rounds=1)
+        try:
+            res = _run_with_timeout(
+                lambda: RUNTIME.cortex.solve(ct.prompt, code_task=ct, max_repair_rounds=1),
+                timeout_sec=float(app.config["EXEC_TIMEOUT_SEC"]),
+            )
+        except FuturesTimeoutError:
+            return jsonify({"response": "Code World evaluation exceeded timeout.", "type": "terminal_error"}), 504
         return jsonify(
             {
                 "response": (
@@ -431,6 +718,9 @@ def chat():
 
     # Command: /verify-code <c|py> || <code>
     if user_message.startswith("/verify-code "):
+        ok, code, msg = _check_admin_access()
+        if not ok:
+            return jsonify({"response": msg, "type": "terminal_error"}), code
         body = user_message[len("/verify-code ") :]
         if "||" not in body:
             return jsonify({"response": "Usage: /verify-code <c|py> || <code>", "type": "terminal_error"})
@@ -439,7 +729,13 @@ def chat():
         lang = "python" if lang_key in ("py", "python") else ("c" if lang_key == "c" else "")
         if not lang:
             return jsonify({"response": "Supported languages: c, py", "type": "terminal_error"})
-        vr = RUNTIME.code_verifier.verify(code_part.strip(), language=lang)
+        try:
+            vr = _run_with_timeout(
+                lambda: RUNTIME.code_verifier.verify(code_part.strip(), language=lang),
+                timeout_sec=float(app.config["EXEC_TIMEOUT_SEC"]),
+            )
+        except FuturesTimeoutError:
+            return jsonify({"response": "Code sandbox verification timed out.", "type": "terminal_error"}), 504
         return jsonify(
             {
                 "response": (

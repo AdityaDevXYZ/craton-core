@@ -1,0 +1,49 @@
+name: Craton v2 CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-lint-security:
+    name: Test, Lint, Security & Smoke Benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install system C compiler (for World 2 sandbox tests)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc
+
+      - name: Clean editable install (craton-core + dev + persistence)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,persistence]"
+
+      - name: Verify installed craton CLI entrypoint
+        run: |
+          craton --version
+          craton --help
+
+      - name: Lint and static security scan (ruff)
+        run: |
+          ruff check craton_v2 tests craton_server.py kaggle_runner.py train_craton_v2_kaggle.py train_lora_kaggle.py generate_lora_kaggle.py validator.py
+
+      - name: Run full pytest suite (Math, Code Sandbox, Bridge, GPU Scale, Persistence, API Security)
+        run: pytest -v
+
+      - name: Lightweight CLI smoke benchmark (external + OOD math + Code World)
+        run: craton eval --n-per-suite 2 --max-new-tokens 12 --include-code --output /tmp/craton_ci_smoke.json
